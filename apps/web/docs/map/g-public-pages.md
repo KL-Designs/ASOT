@@ -228,6 +228,14 @@ question cards (`QuizQuestionCard`), instruction modal. Debounced auto-save + st
 `PATCH /api/community/quiz/[attemptId]` (`action: 'save'|'start'|'submit'`). Auto-submits on timer
 expiry.
 
+### /forms/[id] — Public Form Submission (Row 45)
+
+#### app/(landing)/forms/[id]/page.tsx
+Server page. Fetches the form from `Db.forms`. If the form does not allow anonymous responses, redirects to `/login?redirect=...` for unauthenticated visitors. Checks for an existing response (authenticated users → shows "already responded" screen). Passes serialised form data to `FormPageClient`. Collections: `Db.forms`, `Db.formResponses`.
+
+#### app/(landing)/forms/[id]/FormPageClient.tsx
+Client form-taking UI. Renders all question types (short_text, paragraph, multiple_choice, checkboxes, dropdown, scale, date, time, section_header). Client-side required-field validation before submit. Optional anonymous toggle (if form allows it, shown to logged-in users). Submits via `POST /api/forms/[id]/responses`. Shows thank-you screen on success; shows "form closed" screen when `open: false`.
+
 #### app/(landing)/retired/layout.tsx
 Sets metadata for the Retired Members wall.
 

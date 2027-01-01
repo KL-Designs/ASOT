@@ -86,6 +86,8 @@ type NotificationType =
     | 'lead_zeus_designation'           // Row 297: member designated as Lead Zeus — action required
     | 'lead_zeus_acknowledged'          // Row 297: Lead Zeus acknowledged their designation
     | 'lead_zeus_declined'              // Row 297: Lead Zeus declined their designation
+    | 'form_assigned'                // Member: a form has been sent to you for completion
+    | 'form_reminder'               // Member: reminder to complete a form
     | 'system'
 
 type TaskType = 'manual' | 'attendance' | 'application_review' | 'j4_returning_review' | 'extension_review' | 'quiz_assigned' | 'dev_check' | 'orders_check' | 'mission_check' | 'doctrine_review'

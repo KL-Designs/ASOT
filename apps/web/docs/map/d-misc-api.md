@@ -572,6 +572,30 @@ Both explicitly marked "DEV-ONLY — delete before deploying to production" in s
 - **POST** `?type=uniform|medals` — regenerates that member's milpac images and returns the requested one as `image/png`. Auth: `Authorization: Bearer ${BOT_API_SECRET}` (**not** cookie auth — this is the Discord bot calling server-to-server; an unset secret closes the route rather than opening it). Always re-renders rather than serving the cached PNG, because the bot's contract is that the image is current as of the request. Exists so the bot never derives a render payload itself — that mapping is web's and duplicating it is the drift `apps/milpac/PLAN.md` §3/§4 describes. Returns 404 for a member with no record, 422 when their data names missing artwork, 502 when the render service is down. Collections: `Db.users` (also writes `milpac.uniformHash` via `generateMilpacForUser`). Consumed by `apps/bot`'s `/milpac uniform` and `/milpac medals`.
 - **POST** `?type=dossier` — takes its own path rather than the `try`/`catch` above: builds a whole dossier card (`buildDossierData` + `DossierCard`, `lib/military/dossier-data.ts` / `dossier-card.tsx`) via `next/og`'s `ImageResponse` and returns it as `image/png` at `DOSSIER_SIZE` (1400×860). The card's link buttons ride back on an `X-Milpac-Links` response header (`JSON.stringify`d `{label, path}[]`) as site-relative paths, never absolute URLs, so the bot — which joins them to its own public base URL — can't be handed the internal render-service URL. Fetches the full roster via `client.fetchAllMembers()` solely to resolve the canonical slug segment for those paths; the member lookup itself is still by Discord id. Survives the render service being down (identity/stats/kit line still make a card) where `type=uniform|medals` cannot. Collections: `Db.users`, `Db.loadouts`.
 
+## /api/forms — Row 45 Forms Builder
+
+### /api/forms
+- **GET** — list all forms, sorted newest first. Auth: `PERMISSIONS.departments.j4`. Returns `{forms[]}` with serialised dates. Collections: `Db.forms`.
+- **POST** `{title, description?, questions, open, resultsPublic, allowAnonymous, reminders, targetAudience, targetRoles?}` — create a form. Auth: J4. Returns `{id}`. Collections: `Db.forms`.
+
+### /api/forms/[id]
+- **GET** — get a form. Public if form is `open`; J4 always (non-J4 receives `resultsHidden` stripped from questions). Returns `{form, isJ4}`. Collections: `Db.forms`.
+- **PATCH** — update any fields. Auth: J4. Returns `{ok: true}`. Collections: `Db.forms`.
+- **DELETE** — delete form and all its responses. Auth: J4. Collections: `Db.forms`, `Db.formResponses`.
+
+### /api/forms/[id]/responses
+- **POST** `{answers[], anonymous?, anonymousName?}` — submit a response. Auth: optional when `allowAnonymous` true; required otherwise. Prevents duplicate submissions for authenticated users. Validates required questions. Increments `responseCount`. Collections: `Db.formResponses`, `Db.forms`.
+- **GET** — get all raw responses. Auth: J4. Collections: `Db.formResponses`.
+
+### /api/forms/[id]/results
+- **GET** — aggregated results per question (choice: counts/pct, scale: avg+distribution, text: list). Auth: J4 always; public if `resultsPublic`. Respects `resultsHidden` per question for non-J4. Collections: `Db.forms`, `Db.formResponses`.
+
+### /api/forms/[id]/csv
+- **GET** — download all responses as CSV (`text/csv`). Auth: J4. Columns: Submitted At, Respondent, Anonymous, then one column per question. Collections: `Db.forms`, `Db.formResponses`.
+
+### /api/forms/[id]/send
+- **POST** — create website notifications for all targeted members and, if reminders enabled, a chase-up task for J4. Auth: J4. Returns `{ok, notified}`. Collections: `Db.users`, `Db.notifications` (via `createNotification`), `Db.tasks`.
+
 ## /api/admin/certificate-signatory
 
 - **GET** — returns `{positionId, activePositionId, signatory, positions[]}` for the J4 Website Settings → Certificates picker: the chosen CHQ position (null when unset), the one actually in use, the resolved signature block, and every `companyHQ` ORBAT slot with its current holder. **PUT** `{positionId}` — sets or (with null) clears the choice; rejects an id that isn't a real `companyHQ` position, so a bad id can't silently unsign every certificate. Auth: `client.hasRoles(me, PERMISSIONS.departments.j4)`. Stores only the position id in `Db.siteSettings` `_id: 'certificateSignatory'`, never a name. Logs `orbat.certificateSignatory.set`. Collections: `Db.siteSettings`, `Db.orbatPositions`, `Db.users`.

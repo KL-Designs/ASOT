@@ -263,6 +263,20 @@ export const NOTIFICATION_TYPES: NotifTypeMeta[] = [
         category: 'Help wiki',
     },
 
+    // ── Forms (Row 45) ────────────────────────────────────────────────────────
+    {
+        type: 'form_assigned',
+        label: 'Form assigned to you',
+        description: 'When J4 sends you a form to complete.',
+        category: 'Forms',
+    },
+    {
+        type: 'form_reminder',
+        label: 'Form completion reminder',
+        description: 'Reminder to complete a form that has been sent to you.',
+        category: 'Forms',
+    },
+
     // ── General ───────────────────────────────────────────────────────────────
     {
         type: 'system',

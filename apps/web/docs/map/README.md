@@ -80,6 +80,7 @@ Full inventory of every page, API route, and `lib`/`types`/`components` file in 
 | Minigames (physics dodger, shooting range, live leaderboard) | D (`/api/minigame/**`), H (`components/physics-game.tsx`), G (`/shoot`) |
 | Services-ASOT (driver's license tracker, `1-2` role only) | D (`/api/services-asot/**`), G (`/services-asot`) — uses raw Discord role names, not `PERMISSIONS` |
 | Optionals (mod list manager) | G (`app/optionals/**` — route handlers live directly under `app/optionals/*/route.ts`, not `app/api`) |
+| Forms builder / form responses / form distribution (Row 45) | D (`/api/forms/**`), E (`j4/tabs/FormsTab.tsx`), G (`/forms/[id]`), H (`types/form.d.ts`, `Db.forms`, `Db.formResponses`) |
 | Cron jobs | D (`/api/cron/**`), H (`server.mjs` scheduler section, `lib/cron-auth.ts`) |
 | Event-loop diagnostics / watchdog (production stall detection, in-flight request/job tracking) | H (`lib/diagnostics.mjs`, `server.mjs` §6) |
 | Guided tutorials, tutorial mode / sandbox, `data-tour` attributes, Tutorial button | H (`lib/tutorial/**`, `components/tutorial/**`, `types/tutorial.d.ts`; start with `lib/tutorial/README.md`), D (`/api/tutorials/progress`) |

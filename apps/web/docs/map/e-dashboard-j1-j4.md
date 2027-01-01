@@ -197,5 +197,8 @@ Type: `BilletRow`, `FieldSourceDef`, `EmailEntry` from `lib/billetMastersheet`.
 #### app/dashboard/j4/tabs/mastersheet-context.ts
 Not a component — defines `MastersheetContext` (React context) + `useMastersheetCtx()` hook + types `MastersheetSubTab`, `PendingChange`, `MastersheetContextValue`. Shared pending-change review-queue state (each change keyed `${tab}:${rowId}:${field}`) used across all J4 Mastersheet sub-tabs so edits can be batched and reviewed before commit.
 
+#### app/dashboard/j4/tabs/FormsTab.tsx
+Row 45. Forms builder and response management. Three sub-views: list (all forms with status, response count, created date; Edit / Results / Copy Link / Send / Open|Close / Delete actions), form builder (create/edit with drag-to-reorder via up/down buttons, all question types, settings panel), results view (per-question bar/scale/text summary + CSV download). Calls `GET /api/forms`, `POST /api/forms`, `PATCH /api/forms/[id]`, `DELETE /api/forms/[id]`, `GET /api/forms/[id]/results`, `GET /api/forms/[id]/csv`, `POST /api/forms/[id]/send`. J4 only.
+
 #### app/dashboard/j4/loading.tsx
 `<TacticalLoader label='LOADING J4 // ADMINISTRATION' />`.
