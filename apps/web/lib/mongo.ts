@@ -160,6 +160,10 @@ const DbInterface = {
     awardPostagePrefs: db.collection('award_postage_prefs') as MongoCollection<AwardPostagePref>,
     awardPostageItems: db.collection('award_postage_items') as MongoCollection<AwardPostageItem>,
 
+    // ── Forms (Row 45) ────────────────────────────────────────────────────────
+    forms: db.collection('forms') as MongoCollection<SiteForm>,
+    formResponses: db.collection('form_responses') as MongoCollection<FormResponse>,
+
     // ── Training Guides ───────────────────────────────────────────────────────
     trainingGuides: db.collection('training_guides') as MongoCollection<TrainingGuide>,
 
@@ -204,6 +208,10 @@ const DbInterface = {
     // ── Mission File Submissions (J2 upload, J7 Duty Admin view) ─────────────
     /** PBO / mission HTML files uploaded per operation for download by server admins. */
     missionFiles: db.collection('mission_file_submissions') as MongoCollection<MissionFileSubmission>,
+
+    // ── Operation Document Snapshots (Row 316: version history) ─────────────
+    /** Y.js state snapshots for operation documents — auto-saved and manually saved versions. */
+    operationDocSnapshots: db.collection('operation_doc_snapshots') as MongoCollection<OperationDocSnapshot>,
 
     // ── Mission Mod Feedback (post-mission mod issue reports, J2) ────────────
     /** Mod issues/observations submitted by J2 after a mission; can be promoted to ModEntry. */

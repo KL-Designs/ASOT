@@ -8,6 +8,8 @@ import type { HocuspocusProvider } from '@hocuspocus/provider'
 import PERMISSIONS from '@/lib/permissions'
 import { hexToRgb } from '@/lib/colour'
 import ActivityLog from './activity-log'
+import VersionHistoryPanel from './VersionHistoryPanel'
+import SaveVersionDialog from './SaveVersionDialog'
 import FullscreenPage from '@/components/FullscreenPage'
 import EditorShell, { useEditorTab } from './EditorShell'
 import { aarOpen } from '@/lib/operations/aar'
@@ -168,6 +170,9 @@ export default function EditorPage() {
 
     const [confirmDelete, setConfirmDelete] = useState(false)
     const [activityOpen, setActivityOpen] = useState(false)
+    const [versionHistoryOpen, setVersionHistoryOpen] = useState(false)
+    const [saveVersionOpen, setSaveVersionOpen] = useState(false)
+    const [saveVersionSaving, setSaveVersionSaving] = useState(false)
     const router = useRouter()
 
     // Custom attendance units — the standalone Custom Attendance Units panel
@@ -424,6 +429,35 @@ export default function EditorPage() {
             })
     }, [routeId])
 
+
+    // Row 316: manual "Save Version" — encode current Y.js doc state as base64
+    // and POST it to the snapshots API. The provider's ydoc is accessed via
+    // provider.document, which is the Y.Doc instance CollabEditor creates.
+    async function handleSaveVersion(label: string | undefined) {
+        if (!provider?.document) return
+        setSaveVersionSaving(true)
+        try {
+            // Dynamically import Y to encode the ydoc state (Y is only on the client)
+            const Y = (await import('yjs'))
+            const stateBuffer = Y.encodeStateAsUpdateV2(provider.document)
+            const stateB64 = btoa(String.fromCharCode(...new Uint8Array(stateBuffer)))
+            const res = await fetch(`/api/operations/${opID}/snapshots`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ pageId: 'main', label, state: stateB64 }),
+            })
+            if (!res.ok) {
+                const d = await res.json().catch(() => ({}))
+                alert(d.error ?? 'Failed to save version')
+                return
+            }
+            setSaveVersionOpen(false)
+        } catch {
+            alert('Failed to save version')
+        } finally {
+            setSaveVersionSaving(false)
+        }
+    }
 
     function scheduleSave(updates: Record<string, string>) {
         setSaveStatus('unsaved')
@@ -1001,6 +1035,12 @@ export default function EditorPage() {
                         onDelete={() => setConfirmDelete(true)}
                         activityOpen={activityOpen}
                         onToggleActivity={() => setActivityOpen(o => !o)}
+                        versionHistoryOpen={versionHistoryOpen}
+                        onToggleVersionHistory={() => {
+                            setVersionHistoryOpen(o => !o)
+                            if (activityOpen) setActivityOpen(false)
+                        }}
+                        onSaveVersion={isHQ ? () => setSaveVersionOpen(true) : undefined}
                         publishConfirmOpen={publishConfirmOpen}
                         publishSaving={publishSaving}
                         onPublishClick={() => setPublishNotifyOpen(true)}
@@ -1157,7 +1197,7 @@ export default function EditorPage() {
                         />
                     ) : null
                 }
-                contentPaddingRight={activityOpen ? 'clamp(280px, 30vw, 460px)' : 0}
+                contentPaddingRight={(activityOpen || versionHistoryOpen) ? 'clamp(280px, 30vw, 460px)' : 0}
             />
 
             {/* Activity log drawer — fixed overlay from right */}
@@ -1178,6 +1218,38 @@ export default function EditorPage() {
                     <ActivityLog operationId={opID} onClose={() => setActivityOpen(false)} />
                 </div>
             )}
+
+            {/* Row 316: Version history drawer — fixed overlay from right */}
+            {opID && (
+                <div style={{
+                    position: 'fixed',
+                    top: EDITOR_CHROME_HEIGHT,
+                    right: 0,
+                    bottom: 0,
+                    width: 'clamp(280px, 30vw, 460px)',
+                    transform: versionHistoryOpen ? 'translateX(0)' : 'translateX(100%)',
+                    transition: 'transform 0.25s ease',
+                    zIndex: 51,
+                    borderLeft: '1px solid rgba(255,255,255,0.09)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                }}>
+                    <VersionHistoryPanel
+                        operationId={opID}
+                        pageId='main'
+                        ydoc={provider?.document ?? null}
+                        onClose={() => setVersionHistoryOpen(false)}
+                    />
+                </div>
+            )}
+
+            {/* Row 316: Save Version dialog */}
+            <SaveVersionDialog
+                open={saveVersionOpen}
+                saving={saveVersionSaving}
+                onSave={handleSaveVersion}
+                onCancel={() => setSaveVersionOpen(false)}
+            />
 
             {/* Publish — notify step (shown before the confirmation dialog) */}
             {publishNotifyOpen && (
