@@ -148,7 +148,7 @@ export default function J2Panel({
                     )}
                     {view === 'dept' && (
                         <div className='flex-1 min-h-0 mt-0'>
-                            {tab === 0 && <J2OperationsTab isJ4={isJ4} />}
+                            {tab === 0 && <J2OperationsTab isJ4={isJ4} userId={userId} />}
                             {tab === 3 && <MembersWorkspaceTab userId={userId} isJ4={isJ4} canManage={canManageMembers} />}
                             {tab === 4 && <MissionChecksTab userId={userId} isJ2Lead={canManageMembers || isJ4} />}
                             {tab === 7 && <MissionBibleTab />}

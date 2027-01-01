@@ -858,16 +858,18 @@ export default function ClassicPage({
                     </div>{/* /Main content area */}
                 </div>{/* /Left document+nav flex */}
 
-                {/* Right: attendance sidebar / mobile drawer */}
-                <AttendanceDrawer
-                    operationId={id}
-                    operationStatus={operation.status ?? ''}
-                    myUserId={me?.id ?? null}
-                    isHQ={isHQ}
-                    isSectionLeader={isSectionLeader}
-                    isAllStaff={isAllStaff}
-                    themeColor={operation.themeColor || '#db001d'}
-                />
+                {/* Right: attendance sidebar / mobile drawer — authenticated users only */}
+                {isLoggedIn && (
+                    <AttendanceDrawer
+                        operationId={id}
+                        operationStatus={operation.status ?? ''}
+                        myUserId={me?.id ?? null}
+                        isHQ={isHQ}
+                        isSectionLeader={isSectionLeader}
+                        isAllStaff={isAllStaff}
+                        themeColor={operation.themeColor || '#db001d'}
+                    />
+                )}
             </div>
 
             {/*

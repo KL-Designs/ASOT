@@ -321,6 +321,20 @@ export default function MastersheetTab() {
     const [selected, setSelected] = useState<Application | null>(null)
     const [dischargeMap, setDischargeMap] = useState<Map<string, DischargeInfo>>(new Map())
     const [snapshotModal, setSnapshotModal] = useState<{ discordId: string; displayName: string } | null>(null)
+    // Tracks whether any field has been edited but not yet saved.
+    // Flip to true on any field edit; flip back to false after a successful save.
+    const [isDirty, setIsDirty] = useState(false)
+
+    // Warn before closing/refreshing the tab when there are unsaved changes.
+    useEffect(() => {
+        if (!isDirty) return
+        const handler = (e: BeforeUnloadEvent) => {
+            e.preventDefault()
+            e.returnValue = ''
+        }
+        window.addEventListener('beforeunload', handler)
+        return () => window.removeEventListener('beforeunload', handler)
+    }, [isDirty])
 
     const fetchApps = useCallback(async () => {
         setLoading(true)

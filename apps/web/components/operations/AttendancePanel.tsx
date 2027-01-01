@@ -38,6 +38,12 @@ interface AttendanceRecord {
     } | null
 }
 
+interface LeadZeusAck {
+    action: 'acknowledge' | 'decline'
+    message?: string
+    respondedAt: string
+}
+
 interface AttendanceData {
     operationId: string
     assignedPlatoons: string[]
@@ -50,6 +56,7 @@ interface AttendanceData {
     customUnits?: { id: string; name: string; color?: string }[]
     leadZeus?: string
     leadZeusName?: string
+    leadZeusAck?: LeadZeusAck
 }
 
 interface Props {
@@ -157,6 +164,9 @@ export default function AttendancePanel({
     const [leadZeusId, setLeadZeusId] = useState<string>('')
     const [leadZeusName, setLeadZeusName] = useState<string>('')
     const [leadZeusSaving, setLeadZeusSaving] = useState(false)
+    const [leadZeusAck, setLeadZeusAck] = useState<LeadZeusAck | null>(null)
+    const [leadZeusAckSaving, setLeadZeusAckSaving] = useState(false)
+    const [leadZeusAckMessage, setLeadZeusAckMessage] = useState('')
 
     const r = parseInt(themeColor.replace('#', '').substring(0, 2), 16)
     const g = parseInt(themeColor.replace('#', '').substring(2, 4), 16)
@@ -173,6 +183,7 @@ export default function AttendancePanel({
         setData(d)
         setLeadZeusId(d.leadZeus ?? '')
         setLeadZeusName(d.leadZeusName ?? '')
+        setLeadZeusAck(d.leadZeusAck ?? null)
         if (myUserId) {
             const mine = d.recordsWithUsers.find(r => r.userId === myUserId)
             setMyRsvp(mine?.rsvp ?? null)
@@ -519,22 +530,6 @@ export default function AttendancePanel({
                     </Button>
                 )}
 
-                {/* Login prompt */}
-                {!myUserId && (
-                    <Button
-                        component='a'
-                        href={`/login?returnTo=/operations/${operationId}`}
-                        size='small'
-                        variant='outlined'
-                        sx={{
-                            fontSize: '0.6rem', letterSpacing: 2, textTransform: 'uppercase',
-                            borderColor: c(0.35), color: c(0.8),
-                            '&:hover': { borderColor: c(0.7), background: c(0.08) },
-                        }}
-                    >
-                        Log in to sign up
-                    </Button>
-                )}
 
             </Box>
 
@@ -646,6 +641,86 @@ export default function AttendancePanel({
                             Current: {leadZeusName}
                         </Typography>
                     )}
+                </Box>
+            )}
+
+            {/* ── Row 297: Lead Zeus acknowledgement banner (shown to the designated Lead Zeus) ── */}
+            {myUserId && leadZeusId === myUserId && !leadZeusAck && (
+                <Box sx={{ mt: 1.5, p: 1.5, background: 'rgba(0,195,255,0.06)', border: '1px solid rgba(0,195,255,0.3)', borderTop: '2px solid rgba(0,195,255,0.6)' }}>
+                    <Typography fontSize='0.6rem' fontWeight={700} letterSpacing='0.18em' textTransform='uppercase' sx={{ color: 'rgba(0,195,255,0.8)', mb: 0.75 }}>
+                        Lead Zeus Designation — Action Required
+                    </Typography>
+                    <Typography fontSize='0.72rem' sx={{ color: 'rgba(237,237,237,0.7)', mb: 1, lineHeight: 1.6 }}>
+                        You have been designated as <strong>Lead Zeus</strong> for this operation. Please acknowledge or decline.
+                    </Typography>
+                    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+                        <input
+                            type='text'
+                            value={leadZeusAckMessage}
+                            onChange={e => setLeadZeusAckMessage(e.target.value)}
+                            placeholder='Optional message (decline reason, notes…)'
+                            maxLength={300}
+                            style={{ background: 'rgba(0,0,0,0.4)', border: '1px solid rgba(0,195,255,0.2)', color: 'rgba(237,237,237,0.85)', fontSize: '0.72rem', padding: '5px 8px', outline: 'none', width: '100%', boxSizing: 'border-box' }}
+                        />
+                        <Box sx={{ display: 'flex', gap: 1 }}>
+                            <button
+                                type='button'
+                                disabled={leadZeusAckSaving}
+                                onClick={async () => {
+                                    setLeadZeusAckSaving(true)
+                                    try {
+                                        const res = await fetch(`/api/operations/${operationId}/lead-zeus-ack`, {
+                                            method: 'POST',
+                                            headers: { 'Content-Type': 'application/json' },
+                                            body: JSON.stringify({ action: 'acknowledge', message: leadZeusAckMessage || undefined }),
+                                        })
+                                        if (res.ok) {
+                                            const d = await res.json()
+                                            setLeadZeusAck(d.ack)
+                                        }
+                                    } finally {
+                                        setLeadZeusAckSaving(false)
+                                    }
+                                }}
+                                style={{ fontSize: '0.62rem', fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase', padding: '5px 12px', background: 'rgba(0,195,100,0.12)', border: '1px solid rgba(0,195,100,0.35)', color: '#00c364', cursor: leadZeusAckSaving ? 'not-allowed' : 'pointer', opacity: leadZeusAckSaving ? 0.5 : 1 }}
+                            >
+                                {leadZeusAckSaving ? '…' : '✓ Acknowledge'}
+                            </button>
+                            <button
+                                type='button'
+                                disabled={leadZeusAckSaving}
+                                onClick={async () => {
+                                    setLeadZeusAckSaving(true)
+                                    try {
+                                        const res = await fetch(`/api/operations/${operationId}/lead-zeus-ack`, {
+                                            method: 'POST',
+                                            headers: { 'Content-Type': 'application/json' },
+                                            body: JSON.stringify({ action: 'decline', message: leadZeusAckMessage || undefined }),
+                                        })
+                                        if (res.ok) {
+                                            const d = await res.json()
+                                            setLeadZeusAck(d.ack)
+                                        }
+                                    } finally {
+                                        setLeadZeusAckSaving(false)
+                                    }
+                                }}
+                                style={{ fontSize: '0.62rem', fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase', padding: '5px 12px', background: 'rgba(219,0,29,0.1)', border: '1px solid rgba(219,0,29,0.3)', color: 'var(--red, rgba(219,0,29,0.9))', cursor: leadZeusAckSaving ? 'not-allowed' : 'pointer', opacity: leadZeusAckSaving ? 0.5 : 1 }}
+                            >
+                                {leadZeusAckSaving ? '…' : '✗ Decline'}
+                            </button>
+                        </Box>
+                    </Box>
+                </Box>
+            )}
+
+            {/* ── Row 297: Lead Zeus ack status (shown to all after response) ── */}
+            {leadZeusId && leadZeusAck && (
+                <Box sx={{ mt: 1, p: 1, background: leadZeusAck.action === 'acknowledge' ? 'rgba(0,195,100,0.04)' : 'rgba(219,0,29,0.04)', border: `1px solid ${leadZeusAck.action === 'acknowledge' ? 'rgba(0,195,100,0.2)' : 'rgba(219,0,29,0.2)'}` }}>
+                    <Typography fontSize='0.62rem' sx={{ color: leadZeusAck.action === 'acknowledge' ? '#00c364' : 'rgba(219,0,29,0.8)' }}>
+                        Lead Zeus ({leadZeusName}) {leadZeusAck.action === 'acknowledge' ? 'acknowledged' : 'declined'} this designation
+                        {leadZeusAck.message && ` — "${leadZeusAck.message}"`}
+                    </Typography>
                 </Box>
             )}
 
