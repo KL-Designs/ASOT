@@ -407,6 +407,13 @@ Driver's license tracker (India Company specific feature, role-gated by raw Disc
 
 ---
 
+### recruitment-break (1 file)
+
+#### /api/recruitment-break
+- **GET** — public, no auth. Returns `{ active: true, startDate, endDate }` if a break is configured, active, and today (UTC) falls within the date range; otherwise `{ active: false }`. The join page's `RecruitmentBreakPopup` client component fetches this on mount and shows a 5-second-countdown modal when active. Settings are managed via `GET/PUT /api/admin/recruitment-break`. Collections: `Db.recruitmentBreak`. Row 391.
+
+---
+
 ### recruit-session (2 files)
 
 #### /api/recruit-session

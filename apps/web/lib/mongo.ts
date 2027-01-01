@@ -75,6 +75,8 @@ const DbInterface = {
     tickets: db.collection('tickets') as MongoCollection<Ticket>,
     calendarEvents: db.collection('calendar_events') as MongoCollection<CalendarEvent>,
     siteSettings: db.collection('site_settings') as MongoCollection<{ _id: string } & Record<string, unknown>>,
+    /** Row 391: singleton document for the mid/end-of-year recruitment break popup. */
+    recruitmentBreak: db.collection('site_settings') as MongoCollection<RecruitmentBreakSettings>,
     operationTemplates: db.collection('operation_templates') as MongoCollection<OperationTemplate>,
     operationCampaigns: db.collection('operation_campaigns') as MongoCollection<OperationCampaign>,
     campaignMissions: db.collection('campaign_missions') as MongoCollection<CampaignMission>,

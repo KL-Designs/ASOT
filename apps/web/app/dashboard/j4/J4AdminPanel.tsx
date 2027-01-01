@@ -25,6 +25,7 @@ import { defaultRejoinStatus, REJOIN_LABEL, REJOIN_STATUSES, type RejoinStatus }
 import AwardPostageTab from './tabs/AwardPostageTab'
 import InductionContentTab from './tabs/InductionContentTab'
 import AllDeptInductionTab from './tabs/AllDeptInductionTab'
+import RecruitmentBreakTab from './tabs/RecruitmentBreakTab'
 
 const btnSx = (active: boolean): React.CSSProperties => ({
     fontSize: '0.62rem',
@@ -1085,6 +1086,8 @@ export default function J4AdminPanel({ userId, displayName, canManageLinks, canB
         { key: 'ai-admin',  label: 'AI Admin',  render: () => <AIAdminTab /> },
         { key: 'induction-content', label: 'Staff Induction Content', render: () => <InductionContentTab /> },
         { key: 'all-dept-inductions', label: 'All-Department Inductions', render: () => <AllDeptInductionTab /> },
+        // Row 391: mid/end-of-year recruitment break popup settings.
+        { key: 'recruitment-break', label: 'Recruitment Break', render: () => <RecruitmentBreakTab /> },
         // Row 384: LT GEN Thomas only (plus OVERRIDE), not every J4 member. The API enforces the same.
         { key: 'award-postage', label: 'Awards and Citation Postage', visible: canAwardPostage, render: () => <AwardPostageTab /> },
     ]

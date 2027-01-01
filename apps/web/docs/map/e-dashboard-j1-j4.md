@@ -154,6 +154,7 @@ Route `/dashboard/j4/website-settings` ("Website Settings"). Client component, n
 - `TaskLimitPolicyPanel` — configure per-staff-group (`EscalationGroup` from `lib/lockout`) two-threshold task-count escalation with configurable notify-roles. `GET/PUT /api/admin/task-limit-policy`.
 - `TaskLockoutPolicyPanel` — per-group (`LockoutGroup` from `lib/lockout`) toggle for whether overdue unactioned tasks lock a member out of the rest of the portal. `GET/PUT /api/admin/task-lockout-policy`.
 - `RecruitmentSettingsPanel` — public recruitment flow: info-page visibility toggle and the info-page content itself. `GET/PUT /api/admin/recruitment-settings`, `/api/admin/recruitment-info`, `POST/DELETE /api/admin/recruitment-images`.
+- `RecruitmentBreakTab` — Row 391. Toggle + two date pickers (start/end) for the mid/end-of-year recruitment break. Saving with a start date auto-creates a J4-Administration task due 30 days before. `GET/PUT /api/admin/recruitment-break`. Shown in J4 Admin → Recruitment Break.
 - `CertificateSignatoryPanel` — picks which India Company HQ ORBAT **position** signs rendered certificates (a position, not a person, so a change of command needs no edit here); shows each CHQ slot with its current holder, marks the auto-picked slot when unset, and re-selecting the chosen slot clears back to auto. Only the fallback — an award or promotion recording its own issuing officer is signed by them. `GET/PUT /api/admin/certificate-signatory`.
 
 #### app/dashboard/j4/BackupsTab.tsx

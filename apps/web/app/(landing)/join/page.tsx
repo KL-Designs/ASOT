@@ -4,6 +4,7 @@ import Container from '@/components/container'
 import MastheadAside from '@/components/ui/MastheadAside'
 import JoinForm from './JoinForm'
 import DevTestApplicationButton from './DevTestApplicationButton'
+import RecruitmentBreakPopup from './RecruitmentBreakPopup'
 import db from '@/lib/mongo'
 import { focalPosition } from '@/lib/gallery/focal'
 
@@ -18,6 +19,7 @@ export default async function JoinPage() {
 
     return (
         <>
+        <RecruitmentBreakPopup />
         <style>{`@keyframes joinFadeIn { from { opacity:0 } to { opacity:1 } }`}</style>
         <div style={{ animation: 'joinFadeIn 0.9s ease forwards' }}>
         <Container

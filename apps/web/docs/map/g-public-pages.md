@@ -367,7 +367,15 @@ Server page: shows Screenshot-of-the-Month banner (from `Db.siteSettings` `scree
 doc) then renders `<JoinForm/>` inside a `Suspense`, plus a dev-only `<DevTestApplicationButton/>`
 when `NODE_ENV==='development'`. `Container` gets an `aside` (`MastheadAside`: Applications/Open,
 minimum age, cost, location) — one of only two consumers that pass one, alongside `/about`.
+Also renders `<RecruitmentBreakPopup/>` (see below) — client component that fires a modal
+automatically if a recruitment break is currently active.
 Public — no auth (this is the pre-membership application).
+
+#### app/(landing)/join/RecruitmentBreakPopup.tsx
+Client component. On mount, fetches `GET /api/recruitment-break`; if `active: true`, shows a
+MUI Dialog with the break dates. Dialog has a 5-second countdown before the dismiss button
+becomes clickable. Stores a `sessionStorage` flag (`asot_recruitment_break_shown`) so the modal
+only fires once per session. Row 391.
 
 #### app/(landing)/join/JoinForm.tsx
 Large client multi-step (7-step) application wizard: Discord OAuth verification
