@@ -12,6 +12,8 @@ declare global {
         | 'unit-feedback'
         | 'complaint'
         | 'award'
+        | 'tech-help'
+        | 'ask-the-unit'
 
     type CommunityTicketSubtype =
         | 'mod-request'
@@ -32,6 +34,12 @@ declare global {
         | 'complaint-department'
         | 'award-nomination'
         | 'award-creation'
+        | 'tech-help-pc'
+        | 'tech-help-headset'
+        | 'tech-help-3d-printer'
+        | 'tech-help-other-digital'
+        | 'tech-help-other'
+        | 'ask-the-unit'
 
     type CommunityTicketStatus =
         | 'open'
@@ -168,6 +176,22 @@ declare global {
 
         /** When false, dept members cannot see this ticket — only dept leads + J4 */
         memberVisible?: boolean
+
+        // ── Tech Help fields (category: tech-help) ─────────────────────────────
+        techHelpDevice?: string
+
+        // ── Ask the Unit fields (category: ask-the-unit) ────────────────────────
+        /**
+         * True when the submitter chose to be anonymous on an Ask the Unit ticket.
+         * The public sees "Anonymous" as the author name; J4 sees the real name
+         * via `realAuthorName` (stored server-side, never sent to non-J4 viewers).
+         */
+        atuIsAnonymous?: boolean
+        /**
+         * The real author name for anonymous Ask the Unit tickets. Only
+         * returned to J4 viewers; stripped from all other responses.
+         */
+        realAuthorName?: string
 
         tasks?: CommunityTicketTask[]
 

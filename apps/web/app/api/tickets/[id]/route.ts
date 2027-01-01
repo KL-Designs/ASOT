@@ -77,8 +77,13 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     // should change colour everywhere, including on what they already wrote.
     const colours = await unitColoursFor(comments.map(c => c.authorId))
 
+    // Strip realAuthorName from anonymous Ask the Unit tickets for non-J4 viewers
+    const ticketData = (!isJ4 && (ticket as CommunityTicket & { atuIsAnonymous?: boolean }).atuIsAnonymous)
+        ? (() => { const { realAuthorName: _, ...rest } = ticket as typeof ticket & { realAuthorName?: string }; return rest })()
+        : ticket
+
     return NextResponse.json({
-        ...ticket,
+        ...ticketData,
         comments: comments.map(c => ({ ...c, authorColor: colours.get(c.authorId) ?? null })),
         isJ4,
         isLeadForTicket,

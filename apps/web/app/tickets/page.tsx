@@ -6,7 +6,7 @@ import Link from 'next/link'
 import {
     Add, KeyboardArrowDown, KeyboardArrowUp,
     BugReport, Lightbulb, Map, Campaign, Feedback, ReportProblem, EmojiEvents,
-    ThumbUp, ThumbDown, Comment,
+    ThumbUp, ThumbDown, Comment, Build, QuestionAnswer,
 } from '@mui/icons-material'
 import { CircularProgress } from '@mui/material'
 import {
@@ -49,6 +49,20 @@ const TICKET_GROUPS: TicketGroup[] = [
         icon: <Map style={{ fontSize: 14 }} />,
         match: t => t.category === 'mission' || t.category === 'campaign',
     },
+    {
+        id: 'tech-help',
+        label: 'Technical Help',
+        color: 'rgba(0,180,220,0.85)',
+        icon: <Build style={{ fontSize: 14 }} />,
+        match: t => t.category === 'tech-help',
+    },
+    {
+        id: 'ask-the-unit',
+        label: 'Ask the Unit',
+        color: 'rgba(180,120,255,0.85)',
+        icon: <QuestionAnswer style={{ fontSize: 14 }} />,
+        match: t => t.category === 'ask-the-unit',
+    },
 ]
 
 const CAT_ICONS: Record<string, React.ReactNode> = {
@@ -59,6 +73,8 @@ const CAT_ICONS: Record<string, React.ReactNode> = {
     'unit-feedback': <Feedback style={{ fontSize: 12 }} />,
     complaint:       <ReportProblem style={{ fontSize: 12 }} />,
     award:           <EmojiEvents style={{ fontSize: 12 }} />,
+    'tech-help':     <Build style={{ fontSize: 12 }} />,
+    'ask-the-unit':  <QuestionAnswer style={{ fontSize: 12 }} />,
 }
 
 const SORT_OPTIONS: { value: SortMode; label: string }[] = [

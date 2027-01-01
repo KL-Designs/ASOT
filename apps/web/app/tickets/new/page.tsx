@@ -6,6 +6,7 @@ import Link from 'next/link'
 import {
     ArrowBack, ArrowForward, Add, Delete, Person,
     BugReport, Lightbulb, Map, Feedback, ReportProblem, EmojiEvents, Warning,
+    Build, QuestionAnswer,
 } from '@mui/icons-material'
 import { CircularProgress } from '@mui/material'
 import MediaUpload, { MediaState, emptyMedia } from '../_shared/MediaUpload'
@@ -15,6 +16,7 @@ import {
     ASOT_GAMES, FEATURE_CATEGORIES, UNIT_FEEDBACK_CATS,
     DISCORD_ISSUE_TYPES, TS_ISSUE_TYPES, MISSION_TYPES,
     AWARD_CATEGORIES, FB_TYPE_META, GUIDANCE_TEXT_COLOR, GUIDANCE_NUMBER_COLOR,
+    TECH_HELP_CATEGORIES,
 } from '../_shared/constants'
 
 const DRAFT_KEY = 'community_ticket_draft_v3'
@@ -37,14 +39,16 @@ const SECT = {
     additionalNotes: { header: 'rgba(108, 36, 56, 0.92)',  body: 'rgba(108, 36, 56, 0.07)',  border: 'rgba(108, 36, 56, 0.28)'  },
 }
 
-// ── Category definitions (6 cards: 3 public + 3 private) ─────────────────────
-const CATEGORY_DEFS: { value: Category | 'mission-campaign'; label: string; icon: React.ReactNode; desc: string; color: string; isPrivate?: boolean; subtypes?: string[] }[] = [
-    { value: 'request',          label: 'Request',              icon: <Lightbulb />,    desc: 'Mod or feature requests for the unit.',          color: 'rgba(255,160,0,0.85)'   },
-    { value: 'bug',              label: 'Bug Report',           icon: <BugReport />,    desc: 'Report broken or unexpected behaviour.',         color: 'rgba(219,0,29,0.85)'    },
-    { value: 'mission-campaign', label: 'Mission & Campaign',   icon: <Map />,          desc: 'Pitch a mission or campaign idea to J2.',        color: 'rgba(0,195,255,0.85)'   },
-    { value: 'unit-feedback',    label: 'Unit Feedback',        icon: <Feedback />,     desc: 'Private feedback sent directly to J4.',          color: 'rgba(74,222,128,0.85)', isPrivate: true },
-    { value: 'complaint',        label: 'Complaint',            icon: <ReportProblem />,desc: 'Report an issue involving a member. Private.',   color: 'rgba(255,80,80,0.85)',  isPrivate: true },
-    { value: 'award',            label: 'Awards & Citations',   icon: <EmojiEvents />,  desc: 'Nominate a member or propose a new award.',      color: 'rgba(255,200,0,0.9)',   isPrivate: true },
+// ── Category definitions (8 cards: 5 public + 3 private) ─────────────────────
+const CATEGORY_DEFS: { value: Category | 'mission-campaign'; label: string; icon: React.ReactNode; desc: string; color: string; isPrivate?: boolean; isPublicAnon?: boolean; subtypes?: string[] }[] = [
+    { value: 'request',          label: 'Request',              icon: <Lightbulb />,      desc: 'Mod or feature requests for the unit.',             color: 'rgba(255,160,0,0.85)'   },
+    { value: 'bug',              label: 'Bug Report',           icon: <BugReport />,      desc: 'Report broken or unexpected behaviour.',            color: 'rgba(219,0,29,0.85)'    },
+    { value: 'mission-campaign', label: 'Mission & Campaign',   icon: <Map />,            desc: 'Pitch a mission or campaign idea to J2.',           color: 'rgba(0,195,255,0.85)'   },
+    { value: 'tech-help',        label: 'Technical Help',       icon: <Build />,          desc: 'Hardware or technical support for PC, headsets, and more.', color: 'rgba(0,180,220,0.85)' },
+    { value: 'ask-the-unit',     label: 'Ask the Unit',         icon: <QuestionAnswer />, desc: 'Ask a question — available without logging in. Optional anonymous.', color: 'rgba(180,120,255,0.85)', isPublicAnon: true },
+    { value: 'unit-feedback',    label: 'Unit Feedback',        icon: <Feedback />,       desc: 'Private feedback sent directly to J4.',             color: 'rgba(74,222,128,0.85)', isPrivate: true },
+    { value: 'complaint',        label: 'Complaint',            icon: <ReportProblem />,  desc: 'Report an issue involving a member. Private.',      color: 'rgba(255,80,80,0.85)',  isPrivate: true },
+    { value: 'award',            label: 'Awards & Citations',   icon: <EmojiEvents />,    desc: 'Nominate a member or propose a new award.',         color: 'rgba(255,200,0,0.9)',   isPrivate: true },
 ]
 
 const SUBTYPES: Record<string, { value: string; label: string; desc: string }[]> = {
@@ -76,6 +80,10 @@ const SUBTYPES: Record<string, { value: string; label: string; desc: string }[]>
         { value: 'award-nomination', label: 'Nomination',          desc: 'Nominate a member for an existing award.'   },
         { value: 'award-creation',   label: 'Award & Citation Idea',desc: 'Propose a new award or citation.'          },
     ],
+    'tech-help': TECH_HELP_CATEGORIES,
+    'ask-the-unit': [
+        { value: 'ask-the-unit', label: 'Ask the Unit', desc: 'Submit your question — members and non-members welcome.' },
+    ],
 }
 
 function getSingleSubtype(cat: string): string | null {
@@ -86,6 +94,8 @@ function getSingleSubtype(cat: string): string | null {
 // Map combined category back to actual category for API
 function realCategory(cat: string, subtype: string): Category {
     if (cat === 'mission-campaign') return subtype === 'campaign' ? 'campaign' : 'mission'
+    if (cat === 'tech-help') return 'tech-help'
+    if (cat === 'ask-the-unit') return 'ask-the-unit'
     return cat as Category
 }
 
@@ -316,6 +326,14 @@ export default function NewTicketPage() {
     const [awardDesignRef, setAwardDesignRef] = useState('')
     const [awardDesignNotes, setAwardDesignNotes] = useState('')
 
+    // Tech Help
+    const [techHelpDevice, setTechHelpDevice] = useState('')
+
+    // Ask the Unit
+    const [atuIsAnonymous, setAtuIsAnonymous] = useState(false)
+    const [guestName, setGuestName] = useState('')
+    const [isLoggedIn, setIsLoggedIn] = useState<boolean | null>(null) // null = loading
+
     // Duplicate/similarity
     const [similar, setSimilar] = useState<SimilarTicket[]>([])
     const [modDuplicate, setModDuplicate] = useState<string | null>(null)
@@ -336,8 +354,13 @@ export default function NewTicketPage() {
     // Auto-fill current user identity
     useEffect(() => {
         fetch('/api/me')
-            .then(r => r.json())
+            .then(r => {
+                if (!r.ok) { setIsLoggedIn(false); return null }
+                setIsLoggedIn(true)
+                return r.json()
+            })
             .then(d => {
+                if (!d) return
                 const nick = (d.guild?.nickname ?? '').replace(/\s*\[[^\]]*\]/g, '').trim()
                 const nickParts = nick.split(' ')
                 const parsedName = nickParts.length > 1 ? nickParts.slice(1).join(' ') : nick
@@ -345,7 +368,7 @@ export default function NewTicketPage() {
                 setMyName(name)
                 setComplainantName(name)
             })
-            .catch(() => {})
+            .catch(() => { setIsLoggedIn(false) })
     }, [])
 
     // Fetch callsigns when department-complaint subtype is active
@@ -477,6 +500,7 @@ export default function NewTicketPage() {
         if (!description.trim()) return setError('Description is required.')
         if (subtype === 'mod-request' && !modLink.trim()) return setError('Mod link is required.')
         if (displayCat === 'complaint' && !evidenceAcknowledged) return setError('Please acknowledge the evidence policy.')
+        if (displayCat === 'ask-the-unit' && !isLoggedIn && !guestName.trim()) return setError('Please enter your name or submit anonymously.')
         if (subtype === 'bug-teamspeak' && tsBugType === 'other' && !tsBugOther.trim()) return setError('Please specify the TeamSpeak issue.')
         if (featureCategory === 'Other' && !featureCategoryOther.trim()) return setError('Please specify the feature category.')
         if (game === 'Other' && !gameOther.trim()) return setError('Please specify the game.')
@@ -564,6 +588,11 @@ export default function NewTicketPage() {
             ...(awardRequirements && { awardRequirements }),
             ...(awardDesignRef && { awardDesignRef }),
             ...(awardDesignNotes && { awardDesignNotes }),
+            // Tech Help
+            ...(techHelpDevice && { techHelpDevice }),
+            // Ask the Unit
+            ...(displayCat === 'ask-the-unit' && { isAnonymous: atuIsAnonymous }),
+            ...(displayCat === 'ask-the-unit' && !isLoggedIn && guestName.trim() && { guestName: guestName.trim() }),
         }
 
         const res = await fetch('/api/tickets', {
@@ -672,16 +701,17 @@ export default function NewTicketPage() {
                         </div>
                     </aside>
 
-                    {/* 3 × 2 grid */}
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+                    {/* 4 × 2 grid */}
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
                         {CATEGORY_DEFS.map(cat => (
                             <button key={cat.value} onClick={() => selectDisplayCat(cat.value)} style={{ background: 'rgba(255,255,255,0.02)', border: `1px solid rgba(255,255,255,0.07)`, borderTop: `2px solid ${cat.color}`, padding: '18px 14px', cursor: 'pointer', textAlign: 'left', transition: 'background 0.12s' }}
                                 onMouseEnter={e => { e.currentTarget.style.background = 'rgba(255,255,255,0.05)' }}
                                 onMouseLeave={e => { e.currentTarget.style.background = 'rgba(255,255,255,0.02)' }}>
                                 <div style={{ color: cat.color, fontSize: '1.4rem', marginBottom: 10 }}>{cat.icon}</div>
-                                <div style={{ fontSize: '0.78rem', fontWeight: 800, letterSpacing: '0.1em', color: 'rgba(237,237,237,0.9)', marginBottom: 4, display: 'flex', alignItems: 'center', gap: 6 }}>
+                                <div style={{ fontSize: '0.78rem', fontWeight: 800, letterSpacing: '0.1em', color: 'rgba(237,237,237,0.9)', marginBottom: 4, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                                     {cat.label}
                                     {cat.isPrivate && <span style={{ fontSize: '0.52rem', fontWeight: 800, letterSpacing: '0.1em', padding: '1px 4px', color: 'rgba(255,80,80,0.7)', border: '1px solid rgba(255,80,80,0.2)', flexShrink: 0 }}>PRIVATE</span>}
+                                    {cat.isPublicAnon && <span style={{ fontSize: '0.52rem', fontWeight: 800, letterSpacing: '0.1em', padding: '1px 4px', color: 'rgba(180,120,255,0.7)', border: '1px solid rgba(180,120,255,0.2)', flexShrink: 0 }}>PUBLIC</span>}
                                 </div>
                                 <div style={{ fontSize: '0.63rem', color: GUIDANCE_TEXT_COLOR, lineHeight: 1.4 }}>{cat.desc}</div>
                             </button>
@@ -744,6 +774,8 @@ export default function NewTicketPage() {
                         {(subtype === 'mission' || subtype === 'campaign') && <GuidanceBlock title='MISSION GUIDE' items={['Use the ASOT mission template structure.', 'Describe forces, objectives, and narrative clearly.', 'Consider player count and intended experience.', subtype === 'campaign' ? 'Campaigns require minimum 3 missions.' : 'Choose Midweek or Weekend operation type.']} />}
                         {displayCat === 'unit-feedback' && <GuidanceBlock title='FEEDBACK NOTES' items={['Visible to J4 only — not to other members.', 'Multiple categories can be selected.', 'Anonymous submissions are supported.', 'Select "Other" to specify a custom category.']} />}
                         {displayCat === 'complaint' && <GuidanceBlock title='COMPLAINT NOTES' items={['Fully confidential — reviewed by J4 only.', 'One complaint per subject recommended.', 'Evidence is helpful but not required.', 'False complaints may result in disciplinary action.']} />}
+                        {displayCat === 'tech-help' && <GuidanceBlock title='TECH HELP GUIDE' items={['Select the device or hardware category first.', 'Describe the symptoms — what is happening?', 'List what you have already tried to fix it.', 'Attach screenshots or error messages if applicable.']} />}
+                        {displayCat === 'ask-the-unit' && <GuidanceBlock title='ASK THE UNIT NOTES' items={['No login required — anyone can ask a question.', 'Questions are visible publicly.', 'Submit anonymously if you prefer not to be identified.', 'J4 can see your real name even if anonymous.']} />}
                         {displayCat === 'award' && subtype === 'award-nomination' && <GuidanceBlock title='NOMINATION GUIDE' items={['Nominee must meet ~50–75% of eligibility criteria.', 'J4 may assign an alternate award if not eligible.', 'Supporting members will be notified to confirm.', 'Be specific — vague nominations are harder to action.']} />}
                         {displayCat === 'award' && subtype === 'award-creation' && (
                             <>
@@ -1552,6 +1584,58 @@ export default function NewTicketPage() {
                                 </FieldBlock>
                                 <FieldBlock label='DESIGN NOTES' hint='Colour, style, layout — reference the examples in the left panel'>
                                     <textarea value={awardDesignNotes} onChange={e => setAwardDesignNotes(e.target.value)} rows={4} style={TA_STYLE} placeholder={'Ribbon colours:\nMedal style:\nInspiration or reference awards:'} />
+                                </FieldBlock>
+                            </>
+                        )}
+
+                        {/* ── TECH HELP ── */}
+                        {displayCat === 'tech-help' && (
+                            <>
+                                <FieldBlock label='DEVICE / HARDWARE TYPE' hint='Select the category that best matches your issue' required>
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                                        {TECH_HELP_CATEGORIES.map(cat => {
+                                            const active = techHelpDevice === cat.value
+                                            return (
+                                                <button key={cat.value} type='button' onClick={() => setTechHelpDevice(cat.value)} style={{ background: active ? 'rgba(0,180,220,0.08)' : 'rgba(255,255,255,0.02)', border: `1px solid ${active ? 'rgba(0,180,220,0.4)' : 'rgba(255,255,255,0.08)'}`, borderLeft: `3px solid ${active ? 'rgba(0,180,220,0.7)' : 'rgba(255,255,255,0.12)'}`, padding: '10px 14px', cursor: 'pointer', textAlign: 'left' }}>
+                                                    <div style={{ fontSize: '0.78rem', fontWeight: 700, color: active ? 'rgba(0,180,220,0.9)' : 'rgba(237,237,237,0.85)', marginBottom: 2 }}>{cat.label}</div>
+                                                    <div style={{ fontSize: '0.65rem', color: GUIDANCE_TEXT_COLOR }}>{cat.desc}</div>
+                                                </button>
+                                            )
+                                        })}
+                                    </div>
+                                </FieldBlock>
+                                <FieldBlock label='TITLE' hint='One-line summary of the problem' required>
+                                    <input value={title} onChange={e => setTitle(e.target.value)} maxLength={120} placeholder="e.g. PC won't boot after BIOS update" style={INPUT_STYLE} />
+                                    <CharCount n={title.length} max={120} />
+                                </FieldBlock>
+                                <FieldBlock label='DESCRIPTION' hint='Describe the issue and what you have tried' required>
+                                    <textarea value={description} onChange={e => setDescription(e.target.value)} rows={6} style={TA_STYLE} placeholder={'Describe the issue in detail.\nWhat symptoms are you seeing?\nWhat have you already tried to fix it?'} />
+                                </FieldBlock>
+                            </>
+                        )}
+
+                        {/* ── ASK THE UNIT ── */}
+                        {displayCat === 'ask-the-unit' && (
+                            <>
+                                <div style={{ background: 'rgba(180,120,255,0.05)', border: '1px solid rgba(180,120,255,0.2)', borderLeft: '3px solid rgba(180,120,255,0.5)', padding: '10px 14px', marginBottom: 14 }}>
+                                    <div style={{ fontSize: '0.62rem', fontWeight: 800, letterSpacing: '0.1em', color: 'rgba(180,120,255,0.8)', marginBottom: 4 }}>PUBLIC — NO LOGIN REQUIRED</div>
+                                    <div style={{ fontSize: '0.65rem', color: 'rgba(180,120,255,0.55)', lineHeight: 1.5 }}>This is a public Q&A board. Members and non-members are welcome to ask questions. You can optionally submit anonymously.</div>
+                                </div>
+                                <FieldBlock label='YOUR QUESTION' hint='A short title for your question' required>
+                                    <input value={title} onChange={e => setTitle(e.target.value)} maxLength={120} placeholder='e.g. What mods do I need to play?' style={INPUT_STYLE} />
+                                    <CharCount n={title.length} max={120} />
+                                </FieldBlock>
+                                <FieldBlock label='DETAILS' hint='Optional — expand on your question' required>
+                                    <textarea value={description} onChange={e => setDescription(e.target.value)} rows={5} style={TA_STYLE} placeholder='Provide any extra context or detail that would help someone answer your question.' />
+                                </FieldBlock>
+                                {/* Guest name — only shown when not logged in */}
+                                {isLoggedIn === false && (
+                                    <FieldBlock label='YOUR NAME' hint='How should we address you? Optional if submitting anonymously'>
+                                        <input value={guestName} onChange={e => setGuestName(e.target.value)} maxLength={100} placeholder='Your name or callsign…' style={INPUT_STYLE} disabled={atuIsAnonymous} />
+                                    </FieldBlock>
+                                )}
+                                <FieldBlock label='ANONYMOUS'>
+                                    <ToggleSwitch on={atuIsAnonymous} onChange={v => { setAtuIsAnonymous(v); if (v) setGuestName('') }} label='Submit anonymously — your name will not be shown to other members' />
                                 </FieldBlock>
                             </>
                         )}

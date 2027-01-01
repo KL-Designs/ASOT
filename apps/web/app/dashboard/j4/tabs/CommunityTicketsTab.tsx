@@ -30,7 +30,11 @@ const CAT_META: Record<string, { label: string; color: string; borderColor: stri
     'unit-feedback': { label: 'Unit Feedback',      color: 'rgba(74,222,128,0.85)', borderColor: 'rgba(74,222,128,0.3)'  },
     complaint:       { label: 'Complaints',         color: 'rgba(255,80,80,0.85)',   borderColor: 'rgba(255,80,80,0.3)'   },
     award:           { label: 'Awards & Citations', color: 'rgba(255,200,0,0.9)',    borderColor: 'rgba(255,200,0,0.3)'   },
+    'tech-help':     { label: 'Technical Help',     color: 'rgba(0,180,220,0.85)',   borderColor: 'rgba(0,180,220,0.3)'   },
+    'ask-the-unit':  { label: 'Ask the Unit',       color: 'rgba(180,120,255,0.85)', borderColor: 'rgba(180,120,255,0.3)' },
 }
+
+const CAT_COLLAPSED_KEY = 'j4_community_tickets_collapsed_v1'
 
 const DEPT_LABELS: Record<string, string> = { j1:'J1', j2:'J2', j3:'J3', j4:'J4', j5:'J5', j6:'J6', j7:'J7' }
 const ALL_STATUSES = Object.keys(STATUS_META)
@@ -54,7 +58,11 @@ export default function CommunityTicketsTab() {
     const [showDeleted, setShowDeleted] = useState(false)
     const [search, setSearch] = useState('')
     const [updatingId, setUpdatingId] = useState<string | null>(null)
-    const [collapsedClosed, setCollapsedClosed] = useState(true)
+    // Per-category closed-section collapse state, persisted to localStorage
+    const [collapsedCats, setCollapsedCats] = useState<Record<string, boolean>>(() => {
+        if (typeof window === 'undefined') return {}
+        try { return JSON.parse(localStorage.getItem(CAT_COLLAPSED_KEY) ?? '{}') } catch { return {} }
+    })
     const [view, setView] = useState<'category' | 'table'>('category')
     const [transferOpen, setTransferOpen] = useState<string | null>(null)
     const [transferTarget, setTransferTarget] = useState('')
@@ -63,6 +71,14 @@ export default function CommunityTicketsTab() {
 
     function showConfirm(message: string, onConfirm: () => void) {
         setConfirmModal({ open: true, message, onConfirm })
+    }
+
+    function toggleCatCollapsed(cat: string) {
+        setCollapsedCats(prev => {
+            const next = { ...prev, [cat]: !prev[cat] }
+            try { localStorage.setItem(CAT_COLLAPSED_KEY, JSON.stringify(next)) } catch { /* ignore */ }
+            return next
+        })
     }
 
     const load = useCallback(() => {
@@ -244,15 +260,15 @@ export default function CommunityTicketsTab() {
                                     <div style={{ fontSize: '0.72rem', color: 'rgba(237,237,237,0.2)', padding: '12px 0', fontStyle: 'italic' }}>No active tickets.</div>
                                 )}
 
-                                {/* Closed (collapsible) */}
+                                {/* Closed (collapsible per category, default collapsed) */}
                                 {closed.length > 0 && (
                                     <div>
-                                        <button onClick={() => setCollapsedClosed(v => !v)} style={{ display: 'flex', alignItems: 'center', gap: 6, background: 'transparent', border: 'none', borderTop: `1px solid ${catMeta.borderColor}55`, padding: '6px 0', cursor: 'pointer', color: 'rgba(237,237,237,0.25)', fontSize: '0.62rem', fontWeight: 700, letterSpacing: '0.12em', width: '100%' }}>
-                                            {collapsedClosed ? <KeyboardArrowDown style={{ fontSize: 14 }} /> : <KeyboardArrowUp style={{ fontSize: 14 }} />}
+                                        <button onClick={() => toggleCatCollapsed(cat)} style={{ display: 'flex', alignItems: 'center', gap: 6, background: 'transparent', border: 'none', borderTop: `1px solid ${catMeta.borderColor}55`, padding: '6px 0', cursor: 'pointer', color: 'rgba(237,237,237,0.25)', fontSize: '0.62rem', fontWeight: 700, letterSpacing: '0.12em', width: '100%' }}>
+                                            {(collapsedCats[cat] ?? true) ? <KeyboardArrowDown style={{ fontSize: 14 }} /> : <KeyboardArrowUp style={{ fontSize: 14 }} />}
                                             CLOSED / RESOLVED
                                             <span style={{ fontFamily: 'monospace' }}>[{String(closed.length).padStart(2, '0')}]</span>
                                         </button>
-                                        {!collapsedClosed && (
+                                        {!(collapsedCats[cat] ?? true) && (
                                             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 6, marginTop: 6 }}>
                                                 {closed.map(t => <TicketCard key={t._id} t={t} catMeta={catMeta} onStatusChange={handleStatusChange} onDelete={handleDelete} onRestore={handleRestore} onView={id => router.push(`/tickets/${id}?returnTo=${encodeURIComponent('/dashboard/j4?tab=3')}` as any)} isUpdating={updatingId === t._id} />)}
                                             </div>
