@@ -133,7 +133,7 @@ export default function J2Panel({
                             <Tab value={0} label={<PinTabLabel label='Operations'        pinLabel='J2 — Operations'  href='/dashboard/j2' tabIndex={0} />} sx={tabSx} />
                             <Tab value={3} label={<PinTabLabel label='Members Workspace' pinLabel='J2 — Workspace'   href='/dashboard/j2' tabIndex={3} />} sx={tabSx} />
                             <Tab value={4} label={<PinTabLabel label='Mission Checks'    pinLabel='J2 — Checks'    href='/dashboard/j2' tabIndex={4} />} sx={tabSx} />
-                            <Tab value={7} label={<PinTabLabel label='Mission Bible' pinLabel='J2 — Mission Bible' href='/dashboard/j2' tabIndex={7} />} sx={tabSx} />
+                            <Tab value={7} label={<PinTabLabel label='Mission Making Bible' pinLabel='J2 — Mission Making Bible' href='/dashboard/j2' tabIndex={7} />} sx={tabSx} />
                             <Tab value={8} label={<PinTabLabel label='Objective Suggestions' pinLabel='J2 — Objectives' href='/dashboard/j2' tabIndex={8} />} sx={tabSx} />
                             <Tab value={9} label={<PinTabLabel label='Enemy Doctrine' pinLabel='J2 — Enemy Doctrine' href='/dashboard/j2' tabIndex={9} />} sx={tabSx} />
                             <Tab value={10} label={<PinTabLabel label='Mission Files' pinLabel='J2 — Mission Files' href='/dashboard/j2' tabIndex={10} />} sx={tabSx} />

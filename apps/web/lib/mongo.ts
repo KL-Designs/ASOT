@@ -209,6 +209,12 @@ const DbInterface = {
     /** Mod issues/observations submitted by J2 after a mission; can be promoted to ModEntry. */
     operationModFeedback: db.collection('operation_mod_feedback') as MongoCollection<OperationModFeedback>,
 
+    // ── J2 Mod Database (rows 344/345) ────────────────────────────────────────
+    /** ARMA 3 mods catalogued by J2 — thumbnails, pros/cons, flags, last-used date. */
+    j2Mods: db.collection('j2_mods') as MongoCollection<J2Mod>,
+    /** ARMA 3 Eden Editor compositions catalogued by J2. */
+    j2Compositions: db.collection('j2_compositions') as MongoCollection<J2Composition>,
+
     // ── ASOT Mod and Features wiki (unit/mod-features, J7+J4 review) ──────────
     /** Articles edited by J7/J4; overlay the built-in ones in lib/mod-wiki/articles.ts by slug. */
     modWikiArticles:    db.collection('mod_wiki_articles')    as MongoCollection<ModWikiArticle>,

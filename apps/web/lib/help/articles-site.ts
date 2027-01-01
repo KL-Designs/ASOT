@@ -638,7 +638,7 @@ J2 leads can also block out **unavailability** on the J2 calendar, when nobody i
     },
     {
         _id: 'j2-workspace-and-lore',
-        title: 'J2: workspace, Mission Bible and Enemy Doctrine',
+        title: 'J2: workspace, Mission Making Bible and Enemy Doctrine',
         category: 'j2',
         audience: 'member',
         departments: ['j2'],

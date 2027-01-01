@@ -495,7 +495,7 @@ More detail: [[j1-recruit-member]], [[j1-applications]], [[j1-induction-pack]] a
 4. **Request a mission check** before it goes live. J2 leads confirm and work through it.
 5. **Publish** to move it to Upcoming. RSVPs then open on schedule.
 
-The **Members Workspace** holds your own drafts and files. The **Mission Bible** and **Objective Suggestions** tabs collect the unit's lore and ideas.
+The **Members Workspace** holds your own drafts and files. The **Mission Making Bible** and **Objective Suggestions** tabs collect the unit's lore and ideas.
 
 More detail: [[j2-operations-board]], [[operation-editor-tabs]], [[j2-mission-checks]] and [[j2-workspace-and-lore]].`,
     },

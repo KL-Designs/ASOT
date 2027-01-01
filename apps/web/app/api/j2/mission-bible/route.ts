@@ -106,7 +106,7 @@ export async function GET(req: NextRequest) {
 export async function PUT(req: NextRequest) {
     const who = await access()
     if (who.error) return who.error
-    if (!who.canEdit) return NextResponse.json({ error: 'Only J2 leads can edit the Mission Bible.' }, { status: 403 })
+    if (!who.canEdit) return NextResponse.json({ error: 'Only J2 leads can edit the Mission Making Bible.' }, { status: 403 })
 
     const body = await req.json().catch(() => ({}))
     if (typeof body.html !== 'string') return NextResponse.json({ error: 'html is required' }, { status: 400 })
@@ -127,7 +127,7 @@ export async function PUT(req: NextRequest) {
 export async function POST(req: NextRequest) {
     const who = await access()
     if (who.error) return who.error
-    if (!who.canEdit) return NextResponse.json({ error: 'Only J2 leads can publish the Mission Bible.' }, { status: 403 })
+    if (!who.canEdit) return NextResponse.json({ error: 'Only J2 leads can publish the Mission Making Bible.' }, { status: 403 })
 
     const body = await req.json().catch(() => ({}))
     const summary = typeof body.summary === 'string' ? body.summary.trim().slice(0, 600) : ''
@@ -160,7 +160,7 @@ export async function POST(req: NextRequest) {
     // Every mission maker, since the rules they work to have just changed.
     await Promise.all(PERMISSIONS.departments.j2.map(role => createNotificationForRole(role, {
         type: 'system',
-        title: `Mission Bible updated to version ${version.version}`,
+        title: `Mission Making Bible updated to version ${version.version}`,
         body: `${name} published a new version: ${summary}`,
         actionUrl: '/dashboard/j2?tab=7',
         relatedId: String(version._id),
