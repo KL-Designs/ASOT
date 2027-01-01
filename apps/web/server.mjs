@@ -13,8 +13,9 @@ import { resolve, join } from 'path'
 import next from 'next'
 import { Hocuspocus } from '@hocuspocus/server'
 import { Database } from '@hocuspocus/extension-database'
-import { MongoClient, ObjectId } from 'mongodb'
+import { MongoClient, ObjectId, Binary } from 'mongodb'
 import { yDocToProsemirrorJSON } from 'y-prosemirror'
+import * as Y from 'yjs'
 import { WebSocketServer } from 'ws'
 import { startEventLoopWatchdog, trackJob, registerInFlight } from './lib/diagnostics.mjs'
 
@@ -41,6 +42,7 @@ const operations = db.collection('operations')
 const activityLogs = db.collection('operation_activity')
 const sopsCollection = db.collection('sops')
 const workspaceDocsCollection = db.collection('workspace_docs')
+const operationDocSnapshotsCollection = db.collection('operation_doc_snapshots')
 console.log(`[collab] MongoDB db=${db.databaseName} collection=operations`)
 
 // ── Activity tracking ─────────────────────────────────────────────────────────
@@ -104,6 +106,63 @@ async function flushActivity(documentName, document) {
         state.lastFlushedText = currentTexts
     } catch (e) {
         console.error(`[collab] activity flush ERR doc=${documentName}`, e.message)
+    }
+}
+
+// ── Snapshot helpers (Row 316) ────────────────────────────────────────────────
+
+const SNAPSHOT_MIN_INTERVAL_MS = 10 * 60 * 1000 // 10 minutes
+
+/**
+ * Parse a collab document name into { operationId, pageId }.
+ * Returns null for non-operation documents (sop-*, ws-*, att-*, maar-*, *-map).
+ */
+function parseOperationDocName(documentName) {
+    if (documentName.startsWith('sop-') || documentName.startsWith('ws-') ||
+        documentName.startsWith('att-') || documentName.startsWith('maar-') ||
+        documentName.endsWith('-map')) return null
+    // The documentName for operation orders is the bare operationId (a 24-char hex ObjectId).
+    // Page-scoped documents would be `{operationId}-page-{pageId}` but currently all pages
+    // share the same root document, so pageId is always 'main' here.
+    return { operationId: documentName, pageId: 'main' }
+}
+
+async function saveAutoSnapshot(documentName, ydoc) {
+    const parsed = parseOperationDocName(documentName)
+    if (!parsed) return
+    const { operationId, pageId } = parsed
+
+    try {
+        const stateBuffer = Y.encodeStateAsUpdateV2(ydoc)
+
+        // Find the most recent snapshot for this doc+page
+        const last = await operationDocSnapshotsCollection.findOne(
+            { operationId, pageId },
+            { sort: { createdAt: -1 }, projection: { createdAt: 1, state: 1 } }
+        )
+
+        // Skip if last snapshot is recent enough
+        if (last) {
+            const age = Date.now() - last.createdAt.getTime()
+            if (age < SNAPSHOT_MIN_INTERVAL_MS) return
+
+            // Skip if state hasn't changed
+            const lastBuf = last.state?.buffer ?? last.state
+            if (lastBuf && Buffer.compare(Buffer.from(stateBuffer), Buffer.from(lastBuf)) === 0) return
+        }
+
+        await operationDocSnapshotsCollection.insertOne({
+            operationId,
+            pageId,
+            state: new Binary(Buffer.from(stateBuffer)),
+            createdAt: new Date(),
+            createdBy: '',
+            createdByName: 'Auto-save',
+            autoSave: true,
+        })
+        console.log(`[collab] snapshot auto-saved  doc=${documentName}  (${stateBuffer.length} bytes)`)
+    } catch (e) {
+        console.error(`[collab] snapshot ERR doc=${documentName}`, e.message)
     }
 }
 
@@ -365,6 +424,8 @@ const collab = new Hocuspocus({
                         console.warn(`[collab] DB store WARN doc=${documentName}  no document matched — _id may be wrong`)
                     } else {
                         console.log(`[collab] DB store OK  doc=${documentName}  matched=${result.matchedCount} modified=${result.modifiedCount}`)
+                        // Row 316: auto-snapshot on successful store (fire-and-forget)
+                        saveAutoSnapshot(documentName, document).catch(() => {})
                     }
                 } catch (e) {
                     console.error(`[collab] DB store ERR doc=${documentName}  ${e.message}`, e.stack)

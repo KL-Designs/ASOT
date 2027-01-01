@@ -137,6 +137,17 @@ declare global {
             name: string
             color?: string
         }>
+        // Row 286: track when custom unit attendance was submitted
+        customUnitsCompletedAt?: Date
+        customUnitsCompletedBy?: string
+
+        // Row 297: Lead Zeus acknowledgement
+        leadZeusNominatedBy?: string  // Discord user ID of the CHQ member who nominated
+        leadZeusAck?: {
+            action: 'acknowledge' | 'decline'
+            message?: string
+            respondedAt: Date
+        }
     }
 
     /** Shape returned by the attendance GET endpoint with user details populated */

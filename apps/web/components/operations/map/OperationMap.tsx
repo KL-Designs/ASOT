@@ -361,6 +361,12 @@ export default function OperationMap({
                 maxZoom: 4,
                 zoomControl: true,
                 attributionControl: false,
+                // Sub-integer zoom steps so the map and grid scale together
+                // continuously through every scroll tick, eliminating the
+                // snap/jump at each integer zoom threshold.
+                zoomSnap: 0.1,
+                zoomDelta: 0.5,
+                wheelPxPerZoomLevel: 80,
             })
 
             mapRef.current = map

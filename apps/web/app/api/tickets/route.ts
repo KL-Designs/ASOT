@@ -1,4 +1,4 @@
-﻿import { NextRequest, NextResponse } from 'next/server'
+import { NextRequest, NextResponse } from 'next/server'
 import { ObjectId } from 'mongodb'
 import Db from '@/lib/mongo'
 import client from '@/lib/discord'
@@ -7,6 +7,8 @@ import { logAction } from '@/lib/logAction'
 import { notifyTicketDeptLeads } from '@/lib/notifications/ticket'
 
 const PRIVATE_CATEGORIES: CommunityTicketCategory[] = ['unit-feedback', 'complaint', 'award']
+/** Categories that don't require authentication to submit (public Q&A). */
+const PUBLIC_ANON_CATEGORIES: CommunityTicketCategory[] = ['ask-the-unit']
 
 type User = Awaited<ReturnType<typeof client.fetchMe>>
 
@@ -41,6 +43,15 @@ function routeTicket(subtype: string, responsibleDept?: string): { department: s
         case 'campaign':
         case 'objective':
             return { department: 'j2', departments: ['j2'] }
+        // Tech Help: always routed to J4
+        case 'tech-help-pc':
+        case 'tech-help-headset':
+        case 'tech-help-3d-printer':
+        case 'tech-help-other-digital':
+        case 'tech-help-other':
+        // Ask the Unit: always routed to J4
+        case 'ask-the-unit':
+            return { department: 'j4', departments: ['j4'] }
         default:
             return { department: 'j4', departments: ['j4'] }
     }
@@ -99,7 +110,7 @@ export async function GET(request: NextRequest) {
             ? { createdAt: -1 }
             : { createdAt: 1 }
 
-    const items = await Db.communityTickets
+    const rawItems = await Db.communityTickets
         .find(filter)
         .sort(sortOrder)
         .project({
@@ -112,14 +123,22 @@ export async function GET(request: NextRequest) {
         })
         .toArray()
 
+    // Strip realAuthorName from anonymous Ask the Unit tickets for non-J4 viewers
+    const items = isJ4
+        ? rawItems
+        : rawItems.map(t => {
+            if ((t as CommunityTicket & { realAuthorName?: string }).atuIsAnonymous) {
+                const { realAuthorName: _, ...rest } = t as typeof t & { realAuthorName?: string }
+                return rest
+            }
+            return t
+        })
+
     return NextResponse.json(items)
 }
 
 
 export async function POST(request: NextRequest) {
-    const me = await client.fetchMe().catch(() => null)
-    if (!me) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
     const body = await request.json().catch(() => null)
     if (!body) return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
 
@@ -127,6 +146,14 @@ export async function POST(request: NextRequest) {
 
     if (!category || !subtype || !title?.trim() || !description?.trim()) {
         return NextResponse.json({ error: 'category, subtype, title, and description are required' }, { status: 400 })
+    }
+
+    // Ask the Unit is publicly available — no login required.
+    // All other ticket types require authentication.
+    const isPublicAnonCategory = PUBLIC_ANON_CATEGORIES.includes(category as CommunityTicketCategory)
+    const me = await client.fetchMe().catch(() => null)
+    if (!me && !isPublicAnonCategory) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
     const isPrivate = PRIVATE_CATEGORIES.includes(category as CommunityTicketCategory)
@@ -146,7 +173,26 @@ export async function POST(request: NextRequest) {
     }
 
     const now = new Date()
-    const authorName = isAnonymous ? 'Anonymous' : (me.guild.displayName ?? me.username)
+
+    // For Ask the Unit: allow anonymous without auth; resolve real name from
+    // the submitter field (guests supply a name in the form, logged-in members
+    // use their display name). The real name is stored server-side only and is
+    // never sent to non-J4 viewers.
+    const isAskTheUnit = category === 'ask-the-unit'
+    const atuIsAnonymous = isAskTheUnit && !!isAnonymous
+
+    // Resolve author identity
+    const authorId = me ? me.id : 'anonymous'
+    let realDisplayName: string
+    if (me) {
+        realDisplayName = me.guild.displayName ?? me.username
+    } else {
+        // Guest submission for Ask the Unit — they may supply their name in the form
+        realDisplayName = typeof rest.guestName === 'string' && rest.guestName.trim()
+            ? rest.guestName.trim().slice(0, 100)
+            : 'Anonymous Guest'
+    }
+    const authorName = atuIsAnonymous ? 'Anonymous' : realDisplayName
 
     const doc: CommunityTicket = {
         _id: new ObjectId(),
@@ -156,9 +202,9 @@ export async function POST(request: NextRequest) {
         status: 'open',
         title: title.trim(),
         description: description.trim(),
-        authorId: me.id,
+        authorId,
         authorName,
-        authorAvatarId: isAnonymous ? undefined : (me.guild?.avatar ?? me.avatar ?? undefined),
+        authorAvatarId: (isAnonymous || !me) ? undefined : (me.guild?.avatar ?? me.avatar ?? undefined),
         isAnonymous: !!isAnonymous,
         createdAt: now,
         updatedAt: now,
@@ -174,10 +220,15 @@ export async function POST(request: NextRequest) {
         mediaLinks: rest.mediaLinks ?? [],
         activityLog: [{
             action: 'created',
-            actorId: me.id,
-            actorName: me.guild.displayName ?? me.username,
+            actorId: authorId,
+            actorName: realDisplayName,
             timestamp: now,
         }],
+        // Ask the Unit: store anonymous flag and real name (only sent to J4)
+        ...(isAskTheUnit && { atuIsAnonymous }),
+        ...(atuIsAnonymous && { realAuthorName: realDisplayName }),
+        // Tech Help device type
+        ...(rest.techHelpDevice && { techHelpDevice: rest.techHelpDevice }),
         ...(rest.modLink        && { modLink: rest.modLink.trim() }),
         ...(rest.game           && { game: rest.game }),
         ...(rest.gameOther      && { gameOther: rest.gameOther }),
@@ -236,13 +287,13 @@ export async function POST(request: NextRequest) {
 
     const ticketId = doc._id.toString()
     const actionUrl = `/tickets/${ticketId}`
-    const displayName = isAnonymous ? 'Anonymous' : (me.guild.displayName ?? me.username)
+    const displayName = atuIsAnonymous ? 'Anonymous' : realDisplayName
 
     // Log creation
     await logAction({
         action: 'ticket.create',
         category: 'ticket',
-        performedBy: me.id,
+        performedBy: authorId,
         performedByName: displayName,
         entityType: 'ticket',
         entityId: ticketId,

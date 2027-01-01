@@ -522,7 +522,14 @@ export default function TicketDetailPage() {
                                 ) : (
                                     <div style={{ width: 20, height: 20, borderRadius: '50%', background: 'rgba(255,255,255,0.08)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, color: 'rgba(237,237,237,0.6)', fontWeight: 700 }}>{data.authorName.charAt(0).toUpperCase()}</div>
                                 )}
-                                <span style={{ fontSize: '0.72rem', color: 'rgba(237,237,237,0.5)' }}>{data.isAnonymous ? 'Anonymous' : data.authorName}</span>
+                                <span style={{ fontSize: '0.72rem', color: 'rgba(237,237,237,0.5)' }}>
+                                    {data.isAnonymous ? 'Anonymous' : data.authorName}
+                                    {data.isJ4 && (data as typeof data & { atuIsAnonymous?: boolean; realAuthorName?: string }).atuIsAnonymous && (data as typeof data & { realAuthorName?: string }).realAuthorName && (
+                                        <span style={{ fontSize: '0.62rem', color: 'rgba(180,120,255,0.65)', marginLeft: 6 }}>
+                                            ({(data as typeof data & { realAuthorName?: string }).realAuthorName} — anonymous submission)
+                                        </span>
+                                    )}
+                                </span>
                                 {String(data.updatedAt) !== String(data.createdAt) && (
                                     <span style={{ fontSize: '0.65rem', color: 'rgba(237,237,237,0.2)', fontFamily: 'monospace' }}>· edited {fmt(data.updatedAt)}</span>
                                 )}
@@ -945,7 +952,11 @@ export default function TicketDetailPage() {
                     {/* Metadata */}
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
                         {[
-                            ['AUTHOR',    data.isAnonymous ? 'Anonymous' : data.authorName],
+                            ['AUTHOR',    data.isAnonymous
+                                ? (data.isJ4 && (data as typeof data & { atuIsAnonymous?: boolean; realAuthorName?: string }).atuIsAnonymous && (data as typeof data & { realAuthorName?: string }).realAuthorName
+                                    ? `${(data as typeof data & { realAuthorName?: string }).realAuthorName} (anon)`
+                                    : 'Anonymous')
+                                : data.authorName],
                             ['SUBMITTED', fmt(data.createdAt)],
                             ['DEPT',      (data.departments?.length ? data.departments : [data.department]).map(d => DEPT_META[d]?.short ?? d).join(', ')],
                             ['COMMENTS',  String(data.comments.filter(c => !c.isDeleted).length).padStart(2, '0')],

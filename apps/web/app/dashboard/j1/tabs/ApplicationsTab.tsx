@@ -82,6 +82,8 @@ function ApplicationModal({ app, members, isJ4, isLead, userId, onClose, onUpdat
     const [j4DecisionNote, setJ4DecisionNote] = useState('')
     const [j4Deciding, setJ4Deciding] = useState(false)
     const [notifyingJ4, setNotifyingJ4] = useState(false)
+    const [startProcessConfirm, setStartProcessConfirm] = useState(false)
+    const [startingProcess, setStartingProcess] = useState(false)
 
     const isAssignedRecruiter = userId === app.assignedReviewerId
     const canChangeStatus = isLead || isAssignedRecruiter
@@ -250,6 +252,27 @@ function ApplicationModal({ app, members, isJ4, isLead, userId, onClose, onUpdat
             if (res.ok) onUpdate(app._id, { j4GDNotified: true } as any)
         } finally {
             setNotifyingJ4(false)
+        }
+    }
+
+    async function handleStartApplicationProcess() {
+        setStartingProcess(true)
+        try {
+            await fetch(`/api/admin/j1/applications/${app._id}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ status: 'reviewing' }),
+            })
+            onUpdate(app._id, { status: 'reviewing' })
+            if (!app.assignedReviewerId) {
+                setStartProcessConfirm(false)
+                setAssigningMode(true)
+            } else {
+                onClose()
+            }
+        } finally {
+            setStartingProcess(false)
+            setStartProcessConfirm(false)
         }
     }
 
@@ -872,6 +895,35 @@ function ApplicationModal({ app, members, isJ4, isLead, userId, onClose, onUpdat
 
                                         // J1 Lead final decision panel
                                         if (isLead) {
+                                            // Row 185: Inline confirmation for "Start Application Process"
+                                            if (startProcessConfirm) {
+                                                return (
+                                                    <div style={dividerStyle}>
+                                                        <div style={{ padding: '12px 14px', background: 'rgba(0,120,255,0.06)', border: '1px solid rgba(0,120,255,0.3)', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                                                            <div style={{ fontSize: '0.78rem', color: 'rgba(237,237,237,0.8)', lineHeight: 1.6 }}>
+                                                                Start the application process for <strong>{app.discordUsername}</strong>? This will move them into the recruiter workflow.
+                                                            </div>
+                                                            <div style={{ display: 'flex', gap: 8 }}>
+                                                                <button
+                                                                    onClick={handleStartApplicationProcess}
+                                                                    disabled={startingProcess}
+                                                                    style={{ ...btnBase, background: 'rgba(0,120,255,0.15)', border: '1px solid rgba(0,120,255,0.4)', color: 'var(--info)', opacity: startingProcess ? 0.5 : 1 }}
+                                                                >
+                                                                    {startingProcess ? '…' : '✓ Confirm'}
+                                                                </button>
+                                                                <button
+                                                                    onClick={() => setStartProcessConfirm(false)}
+                                                                    disabled={startingProcess}
+                                                                    style={{ ...btnBase, background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.15)', color: 'rgba(237,237,237,0.5)', opacity: startingProcess ? 0.5 : 1 }}
+                                                                >
+                                                                    Cancel
+                                                                </button>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                )
+                                            }
+
                                             return (
                                                 <div style={dividerStyle}>
                                                     {app.recruiterRecommendation && (
@@ -883,7 +935,19 @@ function ApplicationModal({ app, members, isJ4, isLead, userId, onClose, onUpdat
                                                         </div>
                                                     )}
                                                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                                                        <button onClick={() => handleStatusChange('accepted')} disabled={statusChanging} style={{ ...btnBase, background: 'rgba(0,195,100,0.15)', border: '1px solid rgba(0,195,100,0.4)', color: '#00c364', opacity: statusChanging ? 0.5 : 1 }}>✓ Accept</button>
+                                                        {/* Row 185: "Start Application Process" replaces Accept for pending/unreviewed apps */}
+                                                        {app.status !== 'reviewing' && (
+                                                            <button
+                                                                onClick={() => setStartProcessConfirm(true)}
+                                                                disabled={statusChanging}
+                                                                style={{ ...btnBase, background: 'rgba(0,120,255,0.15)', border: '1px solid rgba(0,120,255,0.4)', color: 'var(--info)', opacity: statusChanging ? 0.5 : 1 }}
+                                                            >
+                                                                ▶ Start Application Process
+                                                            </button>
+                                                        )}
+                                                        {app.status === 'reviewing' && (
+                                                            <button onClick={() => handleStatusChange('accepted')} disabled={statusChanging} style={{ ...btnBase, background: 'rgba(0,195,100,0.15)', border: '1px solid rgba(0,195,100,0.4)', color: '#00c364', opacity: statusChanging ? 0.5 : 1 }}>✓ Accept</button>
+                                                        )}
                                                         <button onClick={() => handleStatusChange('rejected')} disabled={statusChanging} style={{ ...btnBase, background: 'rgba(219,0,29,0.12)', border: '1px solid rgba(219,0,29,0.4)', color: 'var(--red)', opacity: statusChanging ? 0.5 : 1 }}>✗ Reject</button>
                                                         <button onClick={() => setAssigningMode(true)} style={{ ...btnBase, background: 'rgba(0,120,255,0.1)', border: '1px solid rgba(0,120,255,0.35)', color: 'var(--info)' }}>＋ Assign Recruiter</button>
                                                         {hasRecruiter && (

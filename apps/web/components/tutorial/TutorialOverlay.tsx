@@ -37,6 +37,7 @@ export default function TutorialOverlay({ run, onNext, onBack, onQuit, navigate 
     const [rect, setRect] = useState<Rect | null>(null)
     const [missing, setMissing] = useState(false)
     const [mounted, setMounted] = useState(false)
+    const [readSecsLeft, setReadSecsLeft] = useState<number>(step.minReadSeconds ?? 0)
     const advanced = useRef(false)
     const nextRef = useRef(onNext)
     nextRef.current = onNext
@@ -49,6 +50,21 @@ export default function TutorialOverlay({ run, onNext, onBack, onQuit, navigate 
     }
 
     useEffect(() => { setMounted(true) }, [])
+
+    // Countdown timer: counts down from minReadSeconds to 0.
+    useEffect(() => {
+        const secs = step.minReadSeconds ?? 0
+        if (secs <= 0) return
+        setReadSecsLeft(secs)
+        const id = setInterval(() => {
+            setReadSecsLeft(prev => {
+                if (prev <= 1) { clearInterval(id); return 0 }
+                return prev - 1
+            })
+        }, 1000)
+        return () => clearInterval(id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per step mount
+    }, [])
 
     // Get onto the step's page.
     useEffect(() => {
@@ -206,6 +222,15 @@ export default function TutorialOverlay({ run, onNext, onBack, onQuit, navigate 
                         <button onClick={() => advanceOnce()} style={{ ...btn, background: 'transparent', border: 'none', color: 'rgba(237,237,237,0.45)', textDecoration: 'underline' }}>
                             Skip step
                         </button>
+                    ) : readSecsLeft > 0 ? (
+                        <>
+                            <span style={{ fontSize: '0.68rem', color: 'rgba(237,237,237,0.4)', fontStyle: 'italic' }}>
+                                Please take time to read this section
+                            </span>
+                            <button disabled style={{ ...btn, background: 'rgba(219,0,29,0.12)', border: '1px solid rgba(219,0,29,0.25)', color: 'rgba(237,237,237,0.4)', cursor: 'not-allowed' }}>
+                                {isLast ? `Finish (${readSecsLeft}s)` : `Next (${readSecsLeft}s)`}
+                            </button>
+                        </>
                     ) : (
                         <button onClick={() => advanceOnce()} style={{ ...btn, background: 'rgba(219,0,29,0.3)', border: '1px solid rgba(219,0,29,0.6)', color: 'var(--foreground, #ededed)' }}>
                             {isLast ? 'Finish' : 'Next'}

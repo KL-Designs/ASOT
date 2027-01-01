@@ -9,6 +9,7 @@ import {
     getTypeAcronym,
     TYPE_ACRONYMS,
 } from '@/lib/training/import-parser'
+import { deduplicateImport } from '@/lib/import/deduplication'
 
 // ─── Per-type counters (keyed h_{ACRONYM}) ────────────────────────────────────
 async function getNextTypeSeq(acronym: string, count: number): Promise<number> {
@@ -179,15 +180,22 @@ export async function POST(req: NextRequest) {
         }
     }
 
-    await Db.courseInstances.insertMany(toInsert)
+    // Deduplication: skip any record whose sourceRowRange already exists in the DB.
+    const dedupResult = await deduplicateImport(
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        Db.courseInstances as any,
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        toInsert as any,
+        'sourceRowRange',
+    )
 
-    const totalSkipped = skippedRows.length + totalUserSkipped
+    const totalSkipped = skippedRows.length + totalUserSkipped + dedupResult.skipped
     await Db.trainingImportRecords.insertOne({
         batchId,
         source:        'csv-import',
         importedById,
         importedByName,
-        imported:      toInsert.length,
+        imported:      dedupResult.inserted,
         skipped:       totalSkipped,
         importedAt:    now,
     }).catch(() => {})
@@ -200,12 +208,13 @@ export async function POST(req: NextRequest) {
         department:      'J3',
         entityType:      'import_batch',
         entityId:        batchId,
-        after:           { imported: toInsert.length, skipped: totalSkipped },
+        after:           { imported: dedupResult.inserted, skipped: totalSkipped, dedupSkipped: dedupResult.skipped },
     }).catch(console.error)
 
     return NextResponse.json({
-        imported:         toInsert.length,
+        imported:         dedupResult.inserted,
         skipped:          totalSkipped,
+        dedupSkipped:     dedupResult.skipped,
         parseSkippedRows: skippedRows,
         userSkippedTypes: Object.fromEntries(userSkippedTypes),
     })

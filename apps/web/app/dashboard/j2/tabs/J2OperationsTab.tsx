@@ -2452,13 +2452,26 @@ function AutoOrganiseModal({
 
 // ── Main tab ───────────────────────────────────────────────────────────────────
 
-export default function J2OperationsTab({ isJ4 = false }: { isJ4?: boolean }) {
+type ScopeFilter = 'All' | 'Mine'
+
+export default function J2OperationsTab({ isJ4 = false, userId = '' }: { isJ4?: boolean; userId?: string }) {
     const [missions, setMissions] = useState<Operation[]>([])
     const [loading, setLoading] = useState(true)
     const [viewMode, setViewMode] = useState<ViewMode>('list')
     const [statusFilter, setStatusFilter] = useState<StatusFilter>('All')
     const [typeFilter, setTypeFilter] = useState<TypeFilter>('All')
     const [search, setSearch] = useState('')
+
+    // ── All / Mine scope filter ────────────────────────────────────────────────
+    const scopeKey = userId ? `j2-ops-filter-scope-${userId}` : 'j2-ops-filter-scope'
+    const [scopeFilter, setScopeFilter] = useState<ScopeFilter>(() => {
+        if (typeof window === 'undefined') return 'Mine'
+        try { return (localStorage.getItem(scopeKey) as ScopeFilter) || 'Mine' } catch { return 'Mine' }
+    })
+    function handleScopeChange(next: ScopeFilter) {
+        setScopeFilter(next)
+        try { localStorage.setItem(scopeKey, next) } catch { /* ignore */ }
+    }
     const [page, setPage] = useState(0)
     const [creating, setCreating] = useState(false)
     const [newMissionModalOpen, setNewMissionModalOpen] = useState(false)
@@ -2542,7 +2555,7 @@ export default function J2OperationsTab({ isJ4 = false }: { isJ4?: boolean }) {
             })
     }, [campaignsLoaded])
 
-    useEffect(() => { setPage(0) }, [statusFilter, typeFilter, search])
+    useEffect(() => { setPage(0) }, [statusFilter, typeFilter, search, scopeFilter])
 
     const handleDelete = useCallback((id: string, title: string) => {
         setMissions(ms => ms.filter(m => m._id.toString() !== id))
@@ -2699,6 +2712,7 @@ export default function J2OperationsTab({ isJ4 = false }: { isJ4?: boolean }) {
         if (typeFilter === 'Campaigns') return false
         if (statusFilter !== 'All' && m.status !== statusFilter) return false
         if (search && !m.title.toLowerCase().includes(search.toLowerCase())) return false
+        if (scopeFilter === 'Mine' && userId && m.ownedBy !== userId) return false
         return true
     })
 
@@ -2707,6 +2721,7 @@ export default function J2OperationsTab({ isJ4 = false }: { isJ4?: boolean }) {
         if (search && !m.title.toLowerCase().includes(search.toLowerCase())) return false
         if (typeFilter === 'Campaigns' && !m.campaignId) return false
         if (typeFilter === 'Single Missions' && m.campaignId) return false
+        if (scopeFilter === 'Mine' && userId && m.ownedBy !== userId) return false
         return true
     })
     const totalPages = Math.ceil(standaloneFiltered.length / PAGE_SIZE)
@@ -2715,7 +2730,11 @@ export default function J2OperationsTab({ isJ4 = false }: { isJ4?: boolean }) {
     // Campaigns grouped by effective status
     const campaignsByStatus: Record<string, OperationCampaign[]> = { Active: [], Upcoming: [], 'In Development': [], Completed: [] }
     const visibleCampaigns = typeFilter === 'Single Missions' ? [] :
-        campaigns.filter(c => !search || c.name.toLowerCase().includes(search.toLowerCase()))
+        campaigns.filter(c => {
+            if (search && !c.name.toLowerCase().includes(search.toLowerCase())) return false
+            if (scopeFilter === 'Mine' && userId && c.createdBy !== userId) return false
+            return true
+        })
     for (const c of visibleCampaigns) {
         const s = campaignEffectiveStatus(c)
         if (statusFilter !== 'All' && s !== statusFilter) continue
@@ -2800,6 +2819,16 @@ export default function J2OperationsTab({ isJ4 = false }: { isJ4?: boolean }) {
             {viewMode === 'list' && (
                 <>
                     <div style={{ display: 'flex', gap: 8, marginBottom: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+                        {/* All / Mine scope filter — leftmost */}
+                        <div style={{ display: 'flex', gap: 4 }}>
+                            {(['Mine', 'All'] as ScopeFilter[]).map(s => {
+                                const active = scopeFilter === s
+                                return (
+                                    <button key={s} onClick={() => handleScopeChange(s)} style={{ fontSize: '0.6rem', fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase', padding: '3px 10px', cursor: 'pointer', background: active ? 'rgba(219,0,29,0.18)' : 'transparent', border: `1px solid ${active ? 'rgba(219,0,29,0.55)' : 'rgba(255,255,255,0.1)'}`, color: active ? 'rgba(219,80,60,0.95)' : 'rgba(237,237,237,0.3)', transition: 'all 0.15s' }}>{s}</button>
+                                )
+                            })}
+                        </div>
+                        <div style={{ width: 1, height: 20, background: 'rgba(255,255,255,0.08)', flexShrink: 0 }} />
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, minWidth: 180, background: 'rgba(0,0,0,0.25)', border: '1px solid rgba(255,255,255,0.08)', padding: '5px 10px' }}>
                             <Search style={{ fontSize: 14, color: 'rgba(237,237,237,0.25)', flexShrink: 0 }} />
                             <input value={search} onChange={e => setSearch(e.target.value)} placeholder='Search missions…' style={{ flex: 1, background: 'transparent', border: 'none', outline: 'none', color: 'rgba(237,237,237,0.8)', fontSize: '0.78rem' }} />

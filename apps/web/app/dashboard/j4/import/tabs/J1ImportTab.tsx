@@ -226,7 +226,7 @@ export default function J1ImportTab() {
 
     // Import
     const [importing, setImporting]       = useState(false)
-    const [importResult, setImportResult] = useState<{ inserted: number; skipped: number } | null>(null)
+    const [importResult, setImportResult] = useState<{ inserted: number; updated: number; skipped: number; reviewedByFallbackApplied: number } | null>(null)
     const [importError, setImportError]   = useState<string | null>(null)
     const [skipDupes, setSkipDupes]       = useState(true)
 
@@ -335,8 +335,10 @@ export default function J1ImportTab() {
                 setImportError(data.error || 'Import failed.')
             } else {
                 setImportResult({
-                    inserted: data.inserted,
-                    skipped: skipDupes ? duplicateUsernames.size : 0,
+                    inserted: data.inserted ?? 0,
+                    updated:  data.updated  ?? 0,
+                    skipped:  data.skipped  ?? 0,
+                    reviewedByFallbackApplied: data.reviewedByFallbackApplied ?? 0,
                 })
                 setRegisterEntries([]); setAppRecords([])
                 setRegisterFileName(null); setRecordsFileName(null)
@@ -366,12 +368,19 @@ export default function J1ImportTab() {
             </Box>
 
             {importResult && (
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-                    <CheckCircle sx={{ color: '#4caf50' }} />
-                    <Typography fontSize='0.78rem' sx={{ color: 'rgba(237,237,237,0.7)' }}>
-                        Imported <strong>{importResult.inserted}</strong> record{importResult.inserted !== 1 ? 's' : ''}
-                        {importResult.skipped > 0 ? `, skipped ${importResult.skipped} duplicate${importResult.skipped !== 1 ? 's' : ''}` : ''}.
-                    </Typography>
+                <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.5, p: 1.5, background: 'rgba(0,200,80,0.05)', border: '1px solid rgba(0,200,80,0.2)' }}>
+                    <CheckCircle sx={{ color: '#4caf50', mt: 0.2, flexShrink: 0 }} />
+                    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.4 }}>
+                        <Typography fontSize='0.78rem' fontWeight={700} sx={{ color: 'rgba(0,200,80,0.9)' }}>
+                            Import complete
+                        </Typography>
+                        <Typography fontSize='0.75rem' sx={{ color: 'rgba(237,237,237,0.65)' }}>
+                            <strong style={{ color: 'rgba(237,237,237,0.85)' }}>{importResult.inserted}</strong> inserted
+                            {importResult.updated > 0 && <> · <strong style={{ color: 'rgba(237,237,237,0.85)' }}>{importResult.updated}</strong> updated</>}
+                            {importResult.skipped > 0 && <> · <strong style={{ color: 'rgba(237,237,237,0.85)' }}>{importResult.skipped}</strong> skipped (already exist)</>}
+                            {importResult.reviewedByFallbackApplied > 0 && <> · <strong style={{ color: 'rgba(219,160,0,0.85)' }}>{importResult.reviewedByFallbackApplied}</strong> assigned reviewer fallback</>}
+                        </Typography>
+                    </Box>
                 </Box>
             )}
 

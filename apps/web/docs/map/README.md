@@ -67,6 +67,7 @@ Full inventory of every page, API route, and `lib`/`types`/`components` file in 
 | Notifications (in-app + Discord DM, SSE push, preferences policy) | D (`/api/notifications/**`, `/api/preferences`), H (`lib/notifications/**`, `types/notification.d.ts`, `types/preferences.d.ts`) |
 | Mastersheet (billet, leaving-history, denied-applications, discipline, recycle bin) | A (`/api/admin/j4/mastersheet/**`), E (J4 `MasterSheetTab.tsx`, `BilletMastersheetTab.tsx`), H (`lib/billetMastersheet.ts`, `types/mastersheet.d.ts`) |
 | J1 recruitment (applications, recruit wizard, live recruit session, TFAR plugin) | A (`/api/admin/j1/**`), D (`/api/applications/**` public join flow, `/api/recruit-session/**`, `/api/tfar/download`), E (`j1/tabs/**`), G (`join/JoinForm.tsx`, `recruit-session/**`) |
+| Recruitment break popup — mid/end-of-year break, join page countdown modal, J4 settings card | A (`/api/admin/recruitment-break`), D (`/api/recruitment-break` — public), E (`j4/tabs/RecruitmentBreakTab.tsx`), G (`join/RecruitmentBreakPopup.tsx`), H (`types/site-settings.d.ts`) — Row 391 |
 | Milpac generation (uniform/medal/certificate PNGs) | D (`/api/generate/milpac/[username]`, `/api/milpac/certificate/[username]`, `/api/milpacs/[name]`, `/api/bot/milpac/[discordId]` — the Discord bot's `/milpac` commands), H (`lib/milpac-gen/**` — rendering itself lives in `apps/milpac`) |
 | Awards / certifications / ranks / promotion points | H (`lib/military/**`), D (`/api/award-request`) |
 | Kits / loadouts (ACE arsenal import, per-member kit tab, the unit's shared-kit shelf, star ratings, kit tags/filtering, copy counts) | G (`milpacs/[username]/loadout-panel.tsx`, `loadout-manager.tsx`, `kits/**`), D (`/api/loadouts/**`, incl. `[id]/rating`, `[id]/copy`), H (`lib/loadout/**` incl. `rating.ts`/`tags.ts`/`shelf.ts`, `components/loadout/stars.tsx`/`tag-chips.tsx`, `types/loadout.d.ts`) — "kit" is the reader-facing word, "loadout" the code's |
@@ -79,6 +80,7 @@ Full inventory of every page, API route, and `lib`/`types`/`components` file in 
 | Minigames (physics dodger, shooting range, live leaderboard) | D (`/api/minigame/**`), H (`components/physics-game.tsx`), G (`/shoot`) |
 | Services-ASOT (driver's license tracker, `1-2` role only) | D (`/api/services-asot/**`), G (`/services-asot`) — uses raw Discord role names, not `PERMISSIONS` |
 | Optionals (mod list manager) | G (`app/optionals/**` — route handlers live directly under `app/optionals/*/route.ts`, not `app/api`) |
+| Forms builder / form responses / form distribution (Row 45) | D (`/api/forms/**`), E (`j4/tabs/FormsTab.tsx`), G (`/forms/[id]`), H (`types/form.d.ts`, `Db.forms`, `Db.formResponses`) |
 | Cron jobs | D (`/api/cron/**`), H (`server.mjs` scheduler section, `lib/cron-auth.ts`) |
 | Event-loop diagnostics / watchdog (production stall detection, in-flight request/job tracking) | H (`lib/diagnostics.mjs`, `server.mjs` §6) |
 | Guided tutorials, tutorial mode / sandbox, `data-tour` attributes, Tutorial button | H (`lib/tutorial/**`, `components/tutorial/**`, `types/tutorial.d.ts`; start with `lib/tutorial/README.md`), D (`/api/tutorials/progress`) |

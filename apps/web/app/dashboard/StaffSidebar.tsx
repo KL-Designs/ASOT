@@ -520,7 +520,7 @@ export default function StaffSidebar({
                         { label: 'Operations',            tab: 0 },
                         { label: 'Members Workspace',     tab: 3 },
                         { label: 'Mission Checks',        tab: 4 },
-                        { label: 'Mission Bible',         tab: 7 },
+                        { label: 'Mission Making Bible',  tab: 7 },
                         { label: 'Objective Suggestions', tab: 8 },
                         { label: 'Admin', tab: -1, admin: true },
                     ],

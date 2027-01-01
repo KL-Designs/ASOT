@@ -28,6 +28,9 @@ interface Props {
     onAddCustomUnit: (name: string, color?: string) => void
     onRemoveCustomUnit: (id: string) => void
     customUnitsSaving: boolean
+    customUnitsCompletedAt?: string | null
+    onMarkCustomAttendanceComplete: () => void
+    markingCustomComplete: boolean
 
     discordPingEnabled: boolean
     onTogglePing: () => void
@@ -107,6 +110,7 @@ export default function AttendanceTab({
     opID, status,
     platoons, selected, onToggle, supportCrew, onChangeSupportCrew,
     customUnits, onAddCustomUnit, onRemoveCustomUnit, customUnitsSaving,
+    customUnitsCompletedAt, onMarkCustomAttendanceComplete, markingCustomComplete,
     discordPingEnabled, onTogglePing, discordPingRoles, onChangeDiscordPingRoles,
     ackCount, ackList,
     operationName, operationWhen, myUserId, canManageAttendance,
@@ -353,6 +357,26 @@ Sign-up answers themselves are kept.`}
                                 onClick={submitAdd}
                                 style={{ border: '1px solid var(--line-2)', background: 'var(--s2)', borderRadius: 'var(--r)', color: 'var(--ink-2)', fontFamily: 'var(--mono)', fontSize: 9.5, letterSpacing: '0.1em', textTransform: 'uppercase', padding: '5px 9px', cursor: 'pointer', opacity: (!name.trim() || customUnitsSaving) ? 0.5 : 1 }}
                             >Add</button>
+                        </div>
+                    )}
+
+                    {/* Row 286 — Mark custom attendance complete */}
+                    {customUnits.length > 0 && canManageAttendance && (
+                        <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--line)', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                            {customUnitsCompletedAt ? (
+                                <span style={{ fontFamily: 'var(--mono)', fontSize: 9.5, letterSpacing: '0.1em', textTransform: 'uppercase', color: '#00c364' }}>
+                                    ✓ Custom attendance submitted {new Date(customUnitsCompletedAt).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                                </span>
+                            ) : (
+                                <button
+                                    type='button'
+                                    disabled={markingCustomComplete}
+                                    onClick={onMarkCustomAttendanceComplete}
+                                    style={{ border: '1px solid rgba(0,195,100,0.35)', background: 'rgba(0,195,100,0.06)', borderRadius: 'var(--r)', color: '#00c364', fontFamily: 'var(--mono)', fontSize: 9.5, letterSpacing: '0.1em', textTransform: 'uppercase', padding: '5px 9px', cursor: markingCustomComplete ? 'not-allowed' : 'pointer', opacity: markingCustomComplete ? 0.5 : 1 }}
+                                >
+                                    {markingCustomComplete ? 'Submitting…' : '✓ Mark Custom Attendance Complete'}
+                                </button>
+                            )}
                         </div>
                     )}
                 </div>

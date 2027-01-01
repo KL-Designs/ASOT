@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import client from '@/lib/discord'
 import PERMISSIONS from '@/lib/permissions'
 import Db from '@/lib/mongo'
+import { deduplicateImport } from '@/lib/import/deduplication'
 
 interface ImportRecord {
     discordUsername: string
@@ -192,6 +193,46 @@ export async function POST(request: NextRequest) {
         }
     }
 
-    const result = await Db.j1Applications.insertMany(docs as unknown as Parameters<typeof Db.j1Applications.insertMany>[0], { ordered: false })
-    return NextResponse.json({ inserted: result.insertedCount })
+    // Deduplication: skip any record whose discordUsername already exists.
+    // For records where reviewedBy is empty/null, fall back to the recruiter name
+    // (historical data was not reviewed through the website workflow).
+    // Safe fields to update on an existing record: recruiter name, steamUrl, steamId64,
+    // linkedUserId/linkedUserDisplayName — things the sheet may have updated that the
+    // website doesn't manage separately.
+    let reviewedByFallbackApplied = 0
+
+    // Count how many new docs will receive the reviewedBy fallback before insert.
+    for (const doc of docs) {
+        if (!doc.reviewedBy && doc.recruiter) reviewedByFallbackApplied++
+    }
+
+    const result = await deduplicateImport(
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        Db.j1Applications as any,
+        docs,
+        'discordUsername',
+        (existing, incoming) => {
+            // Only update non-managed fields that are safe to refresh from the sheet.
+            const patch: Record<string, unknown> = {}
+            if (incoming.recruiter && !existing.recruiter) patch.recruiter = incoming.recruiter
+            if (incoming.steamUrl  && !existing.steamUrl)  patch.steamUrl  = incoming.steamUrl
+            if (incoming.steamId64 && !existing.steamId64) patch.steamId64 = incoming.steamId64
+            if (incoming.linkedUserId && !existing.linkedUserId) {
+                patch.linkedUserId          = incoming.linkedUserId
+                patch.linkedUserDisplayName = incoming.linkedUserDisplayName
+            }
+            // Apply reviewedBy fallback to existing records that are also missing it.
+            if (!existing.reviewedBy && incoming.recruiter) {
+                patch.reviewedBy = incoming.recruiter
+            }
+            return patch
+        },
+    )
+
+    return NextResponse.json({
+        inserted: result.inserted,
+        updated:  result.updated,
+        skipped:  result.skipped,
+        reviewedByFallbackApplied,
+    })
 }

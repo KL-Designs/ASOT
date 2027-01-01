@@ -66,7 +66,7 @@ Exports `TIME_PERIODS`, `BCTSlotSummary` type — reused by `RecruitMemberTab`/`
 Route `/dashboard/j2`. Gated by `PERMISSIONS.departments.j2`; computes `canManageMembers` via `hasPermission(me, 'departmentLeads.j2')` and `canManageLinks` as that OR `hasDepartmentPermission(me, 'j2', 'deptLinks.manage')`. Renders `J2Panel`.
 
 #### app/dashboard/j2/J2Panel.tsx
-Main tabs: Operations (0), Members Workspace (3), Mission Checks (4), Mission Bible (7), Objective Suggestions (8), Enemy Doctrine (9, `tabs/DoctrineTab.tsx`: faction library and the J2 Lead review queue, rows 334 and 335). Under Admin: Meetings, Tickets, Intel Images, ERA Options (lead-only); old tab numbers 1, 2, 5, 6 redirect there. Header toggles to `DeptSettingsView`/`DeptCalendarTab` (passes extra `isJ2Lead` prop)/`ActivityLogTab` for `department='j2'`.
+Main tabs: Operations (0), Members Workspace (3), Mission Checks (4), Mission Making Bible (7, sub-tabs: Mission Making Bible / Mod Database / Eden Compositions), Objective Suggestions (8), Enemy Doctrine (9, `tabs/DoctrineTab.tsx`: faction library and the J2 Lead review queue, rows 334 and 335). Under Admin: Meetings, Tickets, Intel Images, ERA Options (lead-only); old tab numbers 1, 2, 5, 6 redirect there. Header toggles to `DeptSettingsView`/`DeptCalendarTab` (passes extra `isJ2Lead` prop)/`ActivityLogTab` for `department='j2'`.
 
 #### app/dashboard/j2/tabs/J2OperationsTab.tsx
 **Very large (3400+ lines)** — the core J2 operations board: list/campaign view toggle, status filter (`In Development`/`Upcoming`/`Active`/`Completed`), type filter (Campaigns/Single Missions), search, recycle bin ("bin" view mode with restore/purge), template system (save-as-template via bookmark icon, `TemplatePicker` modal to instantiate), campaign builder (drag missions onto day slots, `AssignCampaignSection` to link/unlink an op to a campaign, campaign normalise), duplicate/duplicate-partial operation, new operation creation, undo toast for delete/restore.
@@ -154,6 +154,7 @@ Route `/dashboard/j4/website-settings` ("Website Settings"). Client component, n
 - `TaskLimitPolicyPanel` — configure per-staff-group (`EscalationGroup` from `lib/lockout`) two-threshold task-count escalation with configurable notify-roles. `GET/PUT /api/admin/task-limit-policy`.
 - `TaskLockoutPolicyPanel` — per-group (`LockoutGroup` from `lib/lockout`) toggle for whether overdue unactioned tasks lock a member out of the rest of the portal. `GET/PUT /api/admin/task-lockout-policy`.
 - `RecruitmentSettingsPanel` — public recruitment flow: info-page visibility toggle and the info-page content itself. `GET/PUT /api/admin/recruitment-settings`, `/api/admin/recruitment-info`, `POST/DELETE /api/admin/recruitment-images`.
+- `RecruitmentBreakTab` — Row 391. Toggle + two date pickers (start/end) for the mid/end-of-year recruitment break. Saving with a start date auto-creates a J4-Administration task due 30 days before. `GET/PUT /api/admin/recruitment-break`. Shown in J4 Admin → Recruitment Break.
 - `CertificateSignatoryPanel` — picks which India Company HQ ORBAT **position** signs rendered certificates (a position, not a person, so a change of command needs no edit here); shows each CHQ slot with its current holder, marks the auto-picked slot when unset, and re-selecting the chosen slot clears back to auto. Only the fallback — an award or promotion recording its own issuing officer is signed by them. `GET/PUT /api/admin/certificate-signatory`.
 
 #### app/dashboard/j4/BackupsTab.tsx
@@ -195,6 +196,9 @@ Type: `BilletRow`, `FieldSourceDef`, `EmailEntry` from `lib/billetMastersheet`.
 
 #### app/dashboard/j4/tabs/mastersheet-context.ts
 Not a component — defines `MastersheetContext` (React context) + `useMastersheetCtx()` hook + types `MastersheetSubTab`, `PendingChange`, `MastersheetContextValue`. Shared pending-change review-queue state (each change keyed `${tab}:${rowId}:${field}`) used across all J4 Mastersheet sub-tabs so edits can be batched and reviewed before commit.
+
+#### app/dashboard/j4/tabs/FormsTab.tsx
+Row 45. Forms builder and response management. Three sub-views: list (all forms with status, response count, created date; Edit / Results / Copy Link / Send / Open|Close / Delete actions), form builder (create/edit with drag-to-reorder via up/down buttons, all question types, settings panel), results view (per-question bar/scale/text summary + CSV download). Calls `GET /api/forms`, `POST /api/forms`, `PATCH /api/forms/[id]`, `DELETE /api/forms/[id]`, `GET /api/forms/[id]/results`, `GET /api/forms/[id]/csv`, `POST /api/forms/[id]/send`. J4 only.
 
 #### app/dashboard/j4/loading.tsx
 `<TacticalLoader label='LOADING J4 // ADMINISTRATION' />`.

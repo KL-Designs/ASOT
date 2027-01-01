@@ -17,11 +17,25 @@ interface PageEntry {
 
 /** Each platoon's orders in that platoon's colour, as the ORBAT and MILPACs show it. */
 const STAFF_SECTION_PRESETS = [
-    { title: 'HQ Orders',    color: '#ef4444' },
-    { title: '1 PLT Orders', color: '#f59e0b' },
-    { title: '2 PLT Orders', color: '#2a9d74' },
-    { title: '3 PLT Orders', color: '#3b8fd0' },
+    { title: 'HQ Orders',   color: '#ef4444' },
+    { title: '1 PL Orders', color: '#f59e0b' },
+    { title: '2 PL Orders', color: '#2a9d74' },
+    { title: '3 PL Orders', color: '#3b8fd0' },
 ] as const
+
+/** Colour for each platoon prefix, used to tint callsign pages. */
+const PLATOON_COLORS: Record<string, string> = {
+    '1': '#f59e0b',
+    '2': '#2a9d74',
+    '3': '#3b8fd0',
+}
+
+/** Callsign options per platoon title. */
+const PLATOON_CALLSIGNS: Record<string, string[]> = {
+    '1 PL Orders': ['1-1 Alpha', '1-1 Bravo', '1-1 Charlie', '1-1 Delta'],
+    '2 PL Orders': ['2-1 Echo',  '2-1 Foxtrot', '2-1 Golf',  '2-1 Hotel'],
+    '3 PL Orders': ['3-1 India', '3-1 Juliet',  '3-1 Kilo',  '3-1 Lima'],
+}
 
 /** Intelligence Report pages are indigo and AARs orange, the same in the type picker, the page list and the page nav. */
 const INTEL_REPORT_COLOR = '#6366f1'
@@ -87,8 +101,9 @@ export default function PageSidebar({ ydoc, activePage, onSelectPage, themeColor
     const [renameValue, setRenameValue] = useState('')
     const [confirmingDeleteId, setConfirmingDeleteId] = useState<string | null>(null)
     const [showTypeModal, setShowTypeModal]           = useState(false)
-    const [typeModalStep, setTypeModalStep]           = useState<'type' | 'staff_section'>('type')
+    const [typeModalStep, setTypeModalStep]           = useState<'type' | 'staff_section' | 'callsign'>('type')
     const [staffSectionCustom, setStaffSectionCustom] = useState('')
+    const [selectedPlatoon, setSelectedPlatoon]       = useState<string>('')
     const [colorPickerPageId, setColorPickerPageId]   = useState<string | null>(null)
     const [dragInsertIdx, setDragInsertIdx]           = useState<number | null>(null)
     const [dragNestTargetId, setDragNestTargetId]     = useState<string | null>(null)
@@ -278,7 +293,14 @@ export default function PageSidebar({ ydoc, activePage, onSelectPage, themeColor
             if (type === 'intel_report') pmeta.set('pageColor', INTEL_REPORT_COLOR)
             if (type === 'staff_orders') {
                 const preset = STAFF_SECTION_PRESETS.find(p => p.title === title)
-                if (preset) pmeta.set('pageColor', preset.color)
+                if (preset) {
+                    pmeta.set('pageColor', preset.color)
+                } else if (title) {
+                    // Callsign page — derive colour from the platoon prefix (first char, e.g. '1' from '1-1 Alpha Orders')
+                    const platoonPrefix = title.charAt(0)
+                    const callsignColor = PLATOON_COLORS[platoonPrefix]
+                    if (callsignColor) pmeta.set('pageColor', callsignColor)
+                }
             }
             if (type === 'doctrine') pmeta.set('pageColor', '#a855f7')
             if (type === 'ocap') pmeta.set('pageColor', '#10b981')
@@ -300,6 +322,7 @@ export default function PageSidebar({ ydoc, activePage, onSelectPage, themeColor
         setShowTypeModal(false)
         setTypeModalStep('type')
         setStaffSectionCustom('')
+        setSelectedPlatoon('')
     }
 
     function startRename(id: string, currentTitle: string) {
@@ -1163,13 +1186,23 @@ export default function PageSidebar({ ydoc, activePage, onSelectPage, themeColor
                                 <div style={{ fontSize: '0.88rem', fontWeight: 700, textTransform: 'uppercase', color: 'rgba(245,185,11,0.9)' }}>Select Section</div>
                             </div>
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                                {STAFF_SECTION_PRESETS.map(({ title, color }) => (
-                                    <button key={title} type='button' onClick={() => addPage('staff_orders', title)}
-                                        style={{ padding: '10px 14px', textAlign: 'left', fontSize: '0.82rem', fontWeight: 700, background: `${color}10`, border: `1px solid ${color}40`, color, cursor: 'pointer' }}
-                                    >
-                                        {title}
-                                    </button>
-                                ))}
+                                {STAFF_SECTION_PRESETS.map(({ title, color }) => {
+                                    const hasSubs = title in PLATOON_CALLSIGNS
+                                    return (
+                                        <button key={title} type='button' onClick={() => {
+                                            if (hasSubs) {
+                                                setSelectedPlatoon(title)
+                                                setTypeModalStep('callsign')
+                                            } else {
+                                                addPage('staff_orders', title)
+                                            }
+                                        }}
+                                            style={{ padding: '10px 14px', textAlign: 'left', fontSize: '0.82rem', fontWeight: 700, background: `${color}10`, border: `1px solid ${color}40`, color, cursor: 'pointer' }}
+                                        >
+                                            {title}{hasSubs ? ' ›' : ''}
+                                        </button>
+                                    )
+                                })}
                                 <div style={{ marginTop: 4, display: 'flex', gap: 6 }}>
                                     <input
                                         type='text'
@@ -1187,6 +1220,29 @@ export default function PageSidebar({ ydoc, activePage, onSelectPage, themeColor
                                 </div>
                             </div>
                         </>}
+
+                        {typeModalStep === 'callsign' && (() => {
+                            const callsigns = PLATOON_CALLSIGNS[selectedPlatoon] ?? []
+                            const platoonPrefix = selectedPlatoon.charAt(0)
+                            const color = PLATOON_COLORS[platoonPrefix] ?? '#f59e0b'
+                            return <>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                    <button type='button' onClick={() => setTypeModalStep('staff_section')}
+                                        style={{ fontSize: '0.6rem', fontWeight: 700, letterSpacing: '0.1em', padding: '3px 8px', background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.12)', color: 'rgba(237,237,237,0.4)', cursor: 'pointer' }}
+                                    >{'← Back'}</button>
+                                    <div style={{ fontSize: '0.88rem', fontWeight: 700, textTransform: 'uppercase', color }}>Select Callsign</div>
+                                </div>
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                                    {callsigns.map(cs => (
+                                        <button key={cs} type='button' onClick={() => addPage('staff_orders', `${cs} Orders`)}
+                                            style={{ padding: '10px 14px', textAlign: 'left', fontSize: '0.82rem', fontWeight: 700, background: `${color}10`, border: `1px solid ${color}40`, color, cursor: 'pointer' }}
+                                        >
+                                            {cs} Orders
+                                        </button>
+                                    ))}
+                                </div>
+                            </>
+                        })()}
 
                         <button type='button' onClick={closeTypeModal}
                             style={{ alignSelf: 'flex-end', padding: '6px 14px', fontSize: '0.7rem', fontWeight: 700, background: 'none', border: '1px solid rgba(255,255,255,0.1)', color: 'rgba(237,237,237,0.35)', cursor: 'pointer' }}

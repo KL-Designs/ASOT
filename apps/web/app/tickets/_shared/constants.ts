@@ -59,40 +59,58 @@ export function getPrimaryStatus(t: { status: string; statuses?: string[] }): st
 
 // ── Categories ────────────────────────────────────────────────────────────────
 
-export const PUBLIC_CATEGORIES: CommunityTicketCategory[] = ['request', 'bug', 'mission', 'campaign']
+export const PUBLIC_CATEGORIES: CommunityTicketCategory[] = ['request', 'bug', 'mission', 'campaign', 'tech-help', 'ask-the-unit']
 export const PRIVATE_CATEGORIES: CommunityTicketCategory[] = ['unit-feedback', 'complaint', 'award']
 
 export const CAT_META: Record<string, { label: string; color: string; borderColor: string }> = {
-    request:         { label: 'Requests',           color: 'rgba(255,160,0,0.85)',   borderColor: 'rgba(255,160,0,0.3)'   },
-    bug:             { label: 'Bug Reports',         color: 'rgba(219,0,29,0.85)',    borderColor: 'rgba(219,0,29,0.3)'    },
-    mission:         { label: 'Missions',            color: 'rgba(0,195,255,0.85)',   borderColor: 'rgba(0,195,255,0.3)'   },
-    campaign:        { label: 'Campaigns',           color: 'rgba(167,139,250,0.9)', borderColor: 'rgba(167,139,250,0.3)' },
-    'unit-feedback': { label: 'Unit Feedback',       color: 'rgba(74,222,128,0.85)', borderColor: 'rgba(74,222,128,0.28)' },
-    complaint:       { label: 'Complaints',          color: 'rgba(255,80,80,0.85)',   borderColor: 'rgba(255,80,80,0.28)'  },
-    award:           { label: 'Awards & Citations',  color: 'rgba(255,200,0,0.9)',    borderColor: 'rgba(255,200,0,0.28)'  },
+    request:         { label: 'Requests',           color: 'rgba(255,160,0,0.85)',   borderColor: 'rgba(255,160,0,0.3)'    },
+    bug:             { label: 'Bug Reports',         color: 'rgba(219,0,29,0.85)',    borderColor: 'rgba(219,0,29,0.3)'     },
+    mission:         { label: 'Missions',            color: 'rgba(0,195,255,0.85)',   borderColor: 'rgba(0,195,255,0.3)'    },
+    campaign:        { label: 'Campaigns',           color: 'rgba(167,139,250,0.9)', borderColor: 'rgba(167,139,250,0.3)'  },
+    'unit-feedback': { label: 'Unit Feedback',       color: 'rgba(74,222,128,0.85)', borderColor: 'rgba(74,222,128,0.28)'  },
+    complaint:       { label: 'Complaints',          color: 'rgba(255,80,80,0.85)',   borderColor: 'rgba(255,80,80,0.28)'   },
+    award:           { label: 'Awards & Citations',  color: 'rgba(255,200,0,0.9)',    borderColor: 'rgba(255,200,0,0.28)'   },
+    'tech-help':     { label: 'Technical Help',      color: 'rgba(0,180,220,0.85)',   borderColor: 'rgba(0,180,220,0.28)'   },
+    'ask-the-unit':  { label: 'Ask the Unit',        color: 'rgba(180,120,255,0.85)', borderColor: 'rgba(180,120,255,0.28)' },
 }
 
 export const SUBTYPE_LABELS: Record<string, string> = {
-    'mod-request':          'Mod Request',
-    'feature-request':      'Feature Request',
-    'bug-arma':             'Bug — Arma 3',
-    'bug-discord':          'Bug — Discord',
-    'bug-website':          'Bug — Website',
-    'bug-milpac':           'Bug — MILPAC',
-    'bug-milpack':          'Bug — MILPAC',        // legacy alias
-    'bug-teamspeak':        'Bug — TeamSpeak',
-    'bug-other-game':       'Bug — Other Game',
-    'bug-other':            'Bug — Other',
-    'mission':              'Mission Idea',
-    'campaign':             'Campaign Idea',
-    'objective':            'Objective Idea',
-    'unit-feedback':        'Unit Feedback',
-    'complaint-individual': 'Complaint — Individual',
-    'complaint-group':      'Complaint — Group',
-    'complaint-department': 'Complaint — Callsign / Department',
-    'award-nomination':     'Award Nomination',
-    'award-creation':       'Award & Citation Idea',
+    'mod-request':            'Mod Request',
+    'feature-request':        'Feature Request',
+    'bug-arma':               'Bug — Arma 3',
+    'bug-discord':            'Bug — Discord',
+    'bug-website':            'Bug — Website',
+    'bug-milpac':             'Bug — MILPAC',
+    'bug-milpack':            'Bug — MILPAC',        // legacy alias
+    'bug-teamspeak':          'Bug — TeamSpeak',
+    'bug-other-game':         'Bug — Other Game',
+    'bug-other':              'Bug — Other',
+    'mission':                'Mission Idea',
+    'campaign':               'Campaign Idea',
+    'objective':              'Objective Idea',
+    'unit-feedback':          'Unit Feedback',
+    'complaint-individual':   'Complaint — Individual',
+    'complaint-group':        'Complaint — Group',
+    'complaint-department':   'Complaint — Callsign / Department',
+    'award-nomination':       'Award Nomination',
+    'award-creation':         'Award & Citation Idea',
+    'tech-help-pc':           'Technical Help — PC',
+    'tech-help-headset':      'Technical Help — Headset',
+    'tech-help-3d-printer':   'Technical Help — 3D Printer',
+    'tech-help-other-digital':'Technical Help — Other Digital Hardware',
+    'tech-help-other':        'Technical Help — Other',
+    'ask-the-unit':           'Ask the Unit',
 }
+
+// ── Tech Help device categories ───────────────────────────────────────────────
+
+export const TECH_HELP_CATEGORIES = [
+    { value: 'tech-help-pc',            label: 'PC',                     desc: 'Desktop or laptop hardware issues.'                    },
+    { value: 'tech-help-headset',       label: 'Headset',                desc: 'Headset, microphone, or audio device problems.'        },
+    { value: 'tech-help-3d-printer',    label: '3D Printer',             desc: 'Assistance with 3D printing hardware or settings.'     },
+    { value: 'tech-help-other-digital', label: 'Other Digital Hardware', desc: 'Other digital devices not listed above.'               },
+    { value: 'tech-help-other',         label: 'Other',                  desc: 'General electronics assistance or anything else.'      },
+]
 
 // ── Departments ───────────────────────────────────────────────────────────────
 

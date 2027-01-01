@@ -60,18 +60,21 @@ export const staffInductionTutorial: Tutorial = {
                 'When you are promoted, transfer departments, or join the staff team, you may receive a staff induction. This page shows any that are waiting for you.',
                 "We've added a practice induction for you to work through. Nothing you do here is saved.",
             ],
+            minReadSeconds: 15,
         },
         {
             title: 'Your pending inductions',
             body: 'Each induction is shown as a card. It tells you what triggered it — your promotion, appointment, or department transfer — and who sent it.',
             target: '[data-tour="staff-induction-card"]',
             requires: '[data-tour="staff-induction-card"]',
+            minReadSeconds: 10,
         },
         {
             title: 'Part A — Rules & Standards',
             body: 'Part A contains the staff rules and standards set by J4 or your department lead. Read through it carefully before acknowledging.',
             target: '[data-tour="staff-induction-part-a"]',
             requires: '[data-tour="staff-induction-part-a"]',
+            minReadSeconds: 15,
         },
         {
             title: 'Acknowledge the rules',
@@ -89,6 +92,7 @@ export const staffInductionTutorial: Tutorial = {
             ],
             target: '[data-tour="staff-induction-part-b"]',
             requires: '[data-tour="staff-induction-part-b"]',
+            minReadSeconds: 10,
         },
         {
             title: 'All done',
@@ -96,6 +100,7 @@ export const staffInductionTutorial: Tutorial = {
                 'Once you have worked through your induction, the card is marked as complete and disappears from this list.',
                 'If you receive another induction in the future — from a new appointment or department move — it will appear here again.',
             ],
+            minReadSeconds: 10,
         },
     ],
 }

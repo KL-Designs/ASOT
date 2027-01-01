@@ -40,6 +40,11 @@ interface HeaderProps {
     onDelete: () => void
     activityOpen: boolean
     onToggleActivity: () => void
+    /** Row 316: version history drawer toggle. */
+    versionHistoryOpen?: boolean
+    onToggleVersionHistory?: () => void
+    /** Row 316: opens the Save Version dialog. */
+    onSaveVersion?: () => void
     publishConfirmOpen: boolean
     publishSaving: boolean
     onPublishClick: () => void
@@ -91,7 +96,7 @@ const menuItemStyle: CSSProperties = {
 
 export default function Header({
     operationId, fromJ2, fromTemplates, title, status, saveStatus, isHQ, canSchedule, canAttendance, canAar,
-    onDelete, activityOpen, onToggleActivity,
+    onDelete, activityOpen, onToggleActivity, versionHistoryOpen, onToggleVersionHistory, onSaveVersion,
     publishConfirmOpen, publishSaving, onPublishClick, onPublishConfirm, onPublishCancel, onUnpublishConfirm,
     tab, onTabChange, editing = false,
 }: HeaderProps) {
@@ -250,6 +255,20 @@ export default function Header({
                             >
                                 {activityOpen ? '✓ Activity' : 'Activity'}
                             </button>
+                            {onToggleVersionHistory && (
+                                <button type='button' onClick={() => { onToggleVersionHistory(); setMenuOpen(false) }}
+                                    style={{ ...menuItemStyle, background: versionHistoryOpen ? 'var(--s3)' : 'none' }}
+                                >
+                                    {versionHistoryOpen ? '✓ Version History' : 'Version History'}
+                                </button>
+                            )}
+                            {onSaveVersion && (
+                                <button type='button' onClick={() => { onSaveVersion(); setMenuOpen(false) }}
+                                    style={menuItemStyle}
+                                >
+                                    Save Version…
+                                </button>
+                            )}
                             <div style={{ height: 1, background: 'var(--line)', margin: '4px 0' }} />
                             <button type='button' onClick={() => { onDelete(); setMenuOpen(false) }}
                                 style={{ ...menuItemStyle, color: 'var(--crit)' }}

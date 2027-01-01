@@ -25,6 +25,8 @@ import { defaultRejoinStatus, REJOIN_LABEL, REJOIN_STATUSES, type RejoinStatus }
 import AwardPostageTab from './tabs/AwardPostageTab'
 import InductionContentTab from './tabs/InductionContentTab'
 import AllDeptInductionTab from './tabs/AllDeptInductionTab'
+import RecruitmentBreakTab from './tabs/RecruitmentBreakTab'
+import FormsTab from './tabs/FormsTab'
 
 const btnSx = (active: boolean): React.CSSProperties => ({
     fontSize: '0.62rem',
@@ -1066,7 +1068,7 @@ function TestNotificationModal({ open, onClose, selfId }: { open: boolean; onClo
 }
 
 /** Old main-tab numbers of the tools that now live under Admin (row 84). */
-const MOVED_TABS: Record<number, string> = { 2: 'meetings', 3: 'backups', 4: 'teamspeak', 6: 'ai-admin' }
+const MOVED_TABS: Record<number, string> = { 3: 'backups', 4: 'teamspeak', 6: 'ai-admin' }
 
 export default function J4AdminPanel({ userId, displayName, canManageLinks, canBackupManage, canBackupRestore, canAwardPostage }: { userId: string; displayName: string; canManageLinks: boolean; canBackupManage: boolean; canBackupRestore: boolean; canAwardPostage: boolean }) {
     const { tab, setTab, view, setView, adminTab, setAdminTab } = useTabState(0, 'dept', MOVED_TABS)
@@ -1085,6 +1087,8 @@ export default function J4AdminPanel({ userId, displayName, canManageLinks, canB
         { key: 'ai-admin',  label: 'AI Admin',  render: () => <AIAdminTab /> },
         { key: 'induction-content', label: 'Staff Induction Content', render: () => <InductionContentTab /> },
         { key: 'all-dept-inductions', label: 'All-Department Inductions', render: () => <AllDeptInductionTab /> },
+        // Row 391: mid/end-of-year recruitment break popup settings.
+        { key: 'recruitment-break', label: 'Recruitment Break', render: () => <RecruitmentBreakTab /> },
         // Row 384: LT GEN Thomas only (plus OVERRIDE), not every J4 member. The API enforces the same.
         { key: 'award-postage', label: 'Awards and Citation Postage', visible: canAwardPostage, render: () => <AwardPostageTab /> },
     ]
@@ -1197,6 +1201,7 @@ export default function J4AdminPanel({ userId, displayName, canManageLinks, canB
                         >
                             <Tab value={0} label={<PinTabLabel label='Mastersheet'  pinLabel='J4 — Mastersheet'  href='/dashboard/j4' tabIndex={0} />} sx={tabSx} />
                             <Tab value={1} label={<PinTabLabel label='Tickets'      pinLabel='J4 — Tickets'      href='/dashboard/j4' tabIndex={1} />} sx={tabSx} />
+                            <Tab value={2} label={<PinTabLabel label='Forms'        pinLabel='J4 — Forms'        href='/dashboard/j4' tabIndex={2} />} sx={tabSx} />
                             <Tab value={5} label={<PinTabLabel label='Tools'        pinLabel='J4 — Tools'        href='/dashboard/j4' tabIndex={5} />} sx={tabSx} />
                             <Tab value='admin' label={<span style={{ display: 'flex', alignItems: 'center', gap: 5 }}><Settings sx={{ fontSize: '0.85rem' }} />Admin</span>} sx={tabSx} />
                         </Tabs>
@@ -1216,6 +1221,11 @@ export default function J4AdminPanel({ userId, displayName, canManageLinks, canB
                             {tab === 1 && (
                                 <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
                                     <CommunityTicketsTab />
+                                </div>
+                            )}
+                            {tab === 2 && (
+                                <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
+                                    <FormsTab />
                                 </div>
                             )}
                             {tab === 5 && (

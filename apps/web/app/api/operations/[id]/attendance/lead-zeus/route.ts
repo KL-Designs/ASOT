@@ -5,6 +5,7 @@ import client from '@/lib/discord'
 import PERMISSIONS from '@/lib/permissions'
 import { sendLeadZeusDM } from '@/lib/discord/bot'
 import { can } from '@/lib/operations/permissions'
+import { createNotification } from '@/lib/notifications'
 
 type Params = { params: Promise<{ id: string }> }
 
@@ -65,15 +66,35 @@ export async function PATCH(req: NextRequest, { params }: Params) {
             || (user as any)?.globalName || (user as any)?.username || 'Unknown'
     }
 
+    const meId = (me as any).id as string
     await Db.operationAttendance.updateOne(
         { _id: att._id },
-        { $set: { leadZeus: userId, leadZeusName: resolvedName } } as never
+        {
+            $set: {
+                leadZeus: userId,
+                leadZeusName: resolvedName,
+                // Row 297: track who nominated so ack response can notify them
+                leadZeusNominatedBy: meId,
+            },
+            // Clear any prior ack when reassigning
+            $unset: { leadZeusAck: '' },
+        } as never
     )
 
     // Fetch operation for title and URL
     const op = await Db.operations.findOne({ _id: operationId }, { projection: { title: 1 } })
     const opTitle = op?.title ?? 'Upcoming Operation'
     const opUrl = `/operations/${id}`
+
+    // Row 297: Site notification (in addition to the existing DM)
+    createNotification({
+        userId,
+        type: 'lead_zeus_designation',
+        title: `You have been designated Lead Zeus`,
+        body: `You have been assigned as Lead Zeus for ${opTitle}. Please acknowledge or decline.`,
+        actionUrl: `${opUrl}/edit?tab=attendance`,
+        relatedId: id,
+    }).catch(err => console.error('[lead-zeus] site notification failed for', userId, err))
 
     sendLeadZeusDM(userId, opTitle, nominatorName, opUrl)
         .catch(err => console.error('[lead-zeus] DM failed for', userId, err))
