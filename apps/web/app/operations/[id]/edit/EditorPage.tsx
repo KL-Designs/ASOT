@@ -122,6 +122,9 @@ export default function EditorPage() {
     // Publish flow
     const [publishSaving, setPublishSaving] = useState(false)
     const [publishConfirmOpen, setPublishConfirmOpen] = useState(false)
+    // Notify step — shown before the confirmation dialog
+    const [publishNotifyOpen, setPublishNotifyOpen]   = useState(false)
+    const [publishSilent, setPublishSilent]           = useState(false)
 
     // Ownership
     const [ownedBy, setOwnedBy] = useState('')
@@ -467,6 +470,12 @@ export default function EditorPage() {
             if (res.ok) {
                 setStatus('Upcoming')
                 setPublishConfirmOpen(false)
+                // Fire notify route with the user's silent/notify choice
+                await fetch(`/api/operations/${opID}/publish-notify`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ silent: publishSilent }),
+                }).catch(() => { /* non-critical */ })
             } else {
                 const d = await res.json()
                 alert(d.error ?? 'Publish failed')
@@ -975,7 +984,7 @@ export default function EditorPage() {
                         onToggleActivity={() => setActivityOpen(o => !o)}
                         publishConfirmOpen={publishConfirmOpen}
                         publishSaving={publishSaving}
-                        onPublishClick={() => setPublishConfirmOpen(true)}
+                        onPublishClick={() => setPublishNotifyOpen(true)}
                         onPublishConfirm={confirmPublish}
                         onPublishCancel={() => setPublishConfirmOpen(false)}
                         onUnpublishConfirm={confirmUnpublish}
@@ -1145,6 +1154,38 @@ export default function EditorPage() {
                     flexDirection: 'column',
                 }}>
                     <ActivityLog operationId={opID} onClose={() => setActivityOpen(false)} />
+                </div>
+            )}
+
+            {/* Publish — notify step (shown before the confirmation dialog) */}
+            {publishNotifyOpen && (
+                <div style={{ position: 'fixed', inset: 0, zIndex: 99999, background: 'rgba(0,0,0,0.75)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                    onClick={e => { if (e.target === e.currentTarget) setPublishNotifyOpen(false) }}
+                >
+                    <div style={{ background: '#0f0f10', border: '1px solid rgba(34,197,94,0.35)', borderTop: '2px solid rgba(34,197,94,0.8)', padding: '24px 28px', maxWidth: 400, width: '90%', display: 'flex', flexDirection: 'column', gap: 14 }}>
+                        <div style={{ fontSize: '0.55rem', fontWeight: 700, letterSpacing: '0.22em', textTransform: 'uppercase', color: 'rgba(34,197,94,0.5)', fontFamily: 'monospace' }}>{'// PUBLISH ORDERS'}</div>
+                        <div style={{ fontSize: '0.88rem', fontWeight: 700, textTransform: 'uppercase', color: 'rgba(237,237,237,0.9)' }}>Notify Members?</div>
+                        <div style={{ fontSize: '0.72rem', color: 'rgba(237,237,237,0.4)', lineHeight: 1.5 }}>
+                            Choose whether to notify members on the RSVP list that orders have been published.
+                        </div>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                            <button type='button' onClick={() => { setPublishSilent(false); setPublishNotifyOpen(false); setPublishConfirmOpen(true) }}
+                                style={{ padding: '12px 16px', textAlign: 'left', fontSize: '0.82rem', fontWeight: 700, background: 'rgba(34,197,94,0.06)', border: '1px solid rgba(34,197,94,0.3)', color: 'rgba(74,222,128,0.9)', cursor: 'pointer' }}
+                            >
+                                Notify relevant members
+                                <div style={{ fontSize: '0.65rem', fontWeight: 400, color: 'rgba(34,197,94,0.45)', marginTop: 3 }}>Send a notification to all members on the RSVP list for this operation.</div>
+                            </button>
+                            <button type='button' onClick={() => { setPublishSilent(true); setPublishNotifyOpen(false); setPublishConfirmOpen(true) }}
+                                style={{ padding: '12px 16px', textAlign: 'left', fontSize: '0.82rem', fontWeight: 700, background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.12)', color: 'rgba(237,237,237,0.5)', cursor: 'pointer' }}
+                            >
+                                Publish silently
+                                <div style={{ fontSize: '0.65rem', fontWeight: 400, color: 'rgba(237,237,237,0.25)', marginTop: 3 }}>No notification will be sent to members.</div>
+                            </button>
+                        </div>
+                        <button type='button' onClick={() => setPublishNotifyOpen(false)}
+                            style={{ alignSelf: 'flex-end', padding: '6px 14px', fontSize: '0.7rem', fontWeight: 700, background: 'none', border: '1px solid rgba(255,255,255,0.1)', color: 'rgba(237,237,237,0.35)', cursor: 'pointer' }}
+                        >CANCEL</button>
+                    </div>
                 </div>
             )}
 
