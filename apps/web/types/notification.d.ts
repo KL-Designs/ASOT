@@ -82,6 +82,10 @@ type NotificationType =
     | 'gallery_submission_rejected'     // Submitter: your gallery submission was rejected, with a reason
     | 'help_suggestion_submitted'       // J7: someone sent an edit, bug or question in from the help wiki
     | 'help_suggestion_reviewed'        // Author: J7 approved or rejected what you sent in from the help wiki
+    | 'custom_attendance_submitted'     // Row 286: custom unit attendance marked complete
+    | 'lead_zeus_designation'           // Row 297: member designated as Lead Zeus — action required
+    | 'lead_zeus_acknowledged'          // Row 297: Lead Zeus acknowledged their designation
+    | 'lead_zeus_declined'              // Row 297: Lead Zeus declined their designation
     | 'system'
 
 type TaskType = 'manual' | 'attendance' | 'application_review' | 'j4_returning_review' | 'extension_review' | 'quiz_assigned' | 'dev_check' | 'orders_check' | 'mission_check' | 'doctrine_review'

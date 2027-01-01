@@ -4,6 +4,7 @@ import Db from '@/lib/mongo'
 import client from '@/lib/discord'
 import PERMISSIONS from '@/lib/permissions'
 import { can } from '@/lib/operations/permissions'
+import { createNotification } from '@/lib/notifications'
 
 /** GET /api/operations/[id]/attendance/custom-units — return custom units for this op */
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -16,9 +17,12 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
 
     const att = await Db.operationAttendance.findOne(
         { operationId: new ObjectId(id) },
-        { projection: { customUnits: 1 } }
+        { projection: { customUnits: 1, customUnitsCompletedAt: 1 } }
     )
-    return NextResponse.json({ customUnits: att?.customUnits ?? [] })
+    return NextResponse.json({
+        customUnits: att?.customUnits ?? [],
+        customUnitsCompletedAt: att?.customUnitsCompletedAt ?? null,
+    })
 }
 
 /** POST /api/operations/[id]/attendance/custom-units — add a custom unit */
@@ -82,6 +86,65 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     }
 
     return NextResponse.json({ ok: true })
+}
+
+/**
+ * PUT /api/operations/[id]/attendance/custom-units
+ * Row 286: Mark custom unit attendance as complete.
+ * Sends a notification to the operation's owner/mission maker.
+ */
+export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+    const { id } = await params
+
+    let me: Awaited<ReturnType<typeof client.fetchMe>>
+    try {
+        me = await client.fetchMe()
+        if (!(await can(me, 'attendance.roles'))) {
+            return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+        }
+    } catch {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+
+    let operationId: ObjectId
+    try {
+        operationId = new ObjectId(id)
+    } catch {
+        return NextResponse.json({ error: 'Invalid operation id' }, { status: 400 })
+    }
+
+    const now = new Date()
+    const meId = (me as any).id as string
+
+    await Db.operationAttendance.updateOne(
+        { operationId },
+        { $set: { customUnitsCompletedAt: now, customUnitsCompletedBy: meId } } as never
+    )
+
+    // Notify the operation's owner/mission maker
+    try {
+        const op = await Db.operations.findOne(
+            { _id: operationId },
+            { projection: { title: 1, ownedBy: 1 } }
+        )
+        const opTitle = op?.title ?? 'the operation'
+        const recipientId = (op as any)?.ownedBy as string | undefined
+
+        if (recipientId && recipientId !== meId) {
+            await createNotification({
+                userId: recipientId,
+                type: 'custom_attendance_submitted',
+                title: `Custom attendance submitted — ${opTitle}`,
+                body: 'Custom unit attendance has been marked complete.',
+                actionUrl: `/operations/${id}/edit?tab=attendance`,
+                relatedId: id,
+            })
+        }
+    } catch (err) {
+        console.error('[custom-units] Failed to send completion notification', err)
+    }
+
+    return NextResponse.json({ ok: true, completedAt: now.toISOString() })
 }
 
 /** DELETE /api/operations/[id]/attendance/custom-units?unitId=... — remove a unit */

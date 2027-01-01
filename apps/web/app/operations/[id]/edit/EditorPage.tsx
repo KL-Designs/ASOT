@@ -177,6 +177,8 @@ export default function EditorPage() {
     // reads and writes them via addCustomUnit/removeCustomUnit below.
     const [customUnits, setCustomUnits] = useState<{ id: string; name: string; color?: string }[]>([])
     const [customUnitsSaving, setCustomUnitsSaving] = useState(false)
+    const [customUnitsCompletedAt, setCustomUnitsCompletedAt] = useState<string | null>(null)
+    const [markingCustomComplete, setMarkingCustomComplete] = useState(false)
 
     const metaSaveTimer = useRef<ReturnType<typeof setTimeout>>()
     const metaHandleRef = useRef<{ set: (key: string, value: string) => void } | null>(null)
@@ -390,7 +392,12 @@ export default function EditorPage() {
 
         fetch(`/api/operations/${id}/attendance/custom-units`)
             .then(r => r.ok ? r.json() : null)
-            .then(d => { if (d) setCustomUnits(d.customUnits ?? []) })
+            .then(d => {
+                if (d) {
+                    setCustomUnits(d.customUnits ?? [])
+                    setCustomUnitsCompletedAt(d.customUnitsCompletedAt ?? null)
+                }
+            })
             .catch(() => {})
 
         fetch(`/api/operations/${id}/attendance`)
@@ -688,6 +695,18 @@ export default function EditorPage() {
             setCustomUnits(prev => prev.filter(u => u.id !== id))
         } finally {
             setCustomUnitsSaving(false)
+        }
+    }
+
+    async function markCustomAttendanceComplete() {
+        if (!opID) return
+        setMarkingCustomComplete(true)
+        try {
+            const res = await fetch(`/api/operations/${opID}/attendance/custom-units`, { method: 'PUT' })
+            const data = await res.json()
+            if (data.completedAt) setCustomUnitsCompletedAt(data.completedAt)
+        } finally {
+            setMarkingCustomComplete(false)
         }
     }
 
@@ -1122,6 +1141,9 @@ export default function EditorPage() {
                             onAddCustomUnit={addCustomUnit}
                             onRemoveCustomUnit={removeCustomUnit}
                             customUnitsSaving={customUnitsSaving}
+                            customUnitsCompletedAt={customUnitsCompletedAt}
+                            onMarkCustomAttendanceComplete={markCustomAttendanceComplete}
+                            markingCustomComplete={markingCustomComplete}
                             discordPingEnabled={discordPingEnabled}
                             onTogglePing={handleTogglePing}
                             discordPingRoles={discordPingRoles}
