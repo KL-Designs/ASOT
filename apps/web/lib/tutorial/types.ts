@@ -34,6 +34,13 @@ export interface TutorialStep {
      * without them is not left waiting on something they cannot click.
      */
     requires?: string
+    /**
+     * Minimum seconds the member must spend on this step before they can
+     * advance. The Next/Finish button is disabled and shows a countdown until
+     * the timer elapses. Has no effect on steps whose advance is not 'next'
+     * (those wait for an action, not a button press).
+     */
+    minReadSeconds?: number
 }
 
 export interface Tutorial {
