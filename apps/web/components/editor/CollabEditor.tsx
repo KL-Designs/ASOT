@@ -3086,11 +3086,11 @@ function SectionEditor({ ydoc, sectionId, pageId, pageTitle, pageType, viewerCal
                     {!summariseExpanded ? (
                         <button type='button'
                             onClick={() => setSummariseExpanded(true)}
-                            style={{ alignSelf: 'flex-start', padding: '3px 10px', fontSize: '0.6rem', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', background: 'transparent', border: '1px solid var(--line-2)', color: 'var(--ink-3)', cursor: 'pointer', borderRadius: 'var(--r)', transition: 'color 0.12s, border-color 0.12s' }}
-                            onMouseEnter={e => { e.currentTarget.style.color = 'var(--ink)'; e.currentTarget.style.borderColor = 'var(--line)' }}
-                            onMouseLeave={e => { e.currentTarget.style.color = 'var(--ink-3)'; e.currentTarget.style.borderColor = 'var(--line-2)' }}
+                            style={{ alignSelf: 'flex-start', padding: '4px 12px', fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', background: 'rgba(var(--acc-rgb),0.06)', border: '1px solid rgba(var(--acc-rgb),0.35)', color: 'var(--acc)', cursor: 'pointer', borderRadius: 'var(--r)', transition: 'color 0.12s, border-color 0.12s, background 0.12s', display: 'flex', alignItems: 'center', gap: 5 }}
+                            onMouseEnter={e => { e.currentTarget.style.background = 'rgba(var(--acc-rgb),0.12)'; e.currentTarget.style.borderColor = 'rgba(var(--acc-rgb),0.6)' }}
+                            onMouseLeave={e => { e.currentTarget.style.background = 'rgba(var(--acc-rgb),0.06)'; e.currentTarget.style.borderColor = 'rgba(var(--acc-rgb),0.35)' }}
                         >
-                            AI Summarise
+                            <span style={{ fontSize: '0.78rem', lineHeight: 1 }}>✦</span> AI Summarise
                         </button>
                     ) : (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>

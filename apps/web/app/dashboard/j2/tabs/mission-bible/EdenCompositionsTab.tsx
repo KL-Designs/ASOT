@@ -423,10 +423,7 @@ export default function EdenCompositionsTab() {
         setSyncing(true)
         setSyncMsg(null)
         try {
-            const res = await fetch('/api/cron/workshop-sync', {
-                method: 'POST',
-                headers: { authorization: `Bearer ${process.env.NEXT_PUBLIC_CRON_SECRET ?? ''}` },
-            })
+            const res = await fetch('/api/j2/workshop-sync', { method: 'POST' })
             const data = await res.json() as { updated?: number; error?: string }
             if (!res.ok) { setSyncMsg(data.error ?? 'Sync failed.'); return }
             setSyncMsg(`Synced — ${data.updated ?? 0} item(s) updated.`)
