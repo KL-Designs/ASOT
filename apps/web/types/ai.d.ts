@@ -49,6 +49,7 @@ interface AiBudgetConfig {
     imageMonthlyLimit?: number
     allowedModels?: string[]
     allowedImageQualities?: AiImageQuality[]
+    preferredModel?: string
     warningThresholds: number[]
     hardStop: boolean
     enabled: boolean

@@ -40,6 +40,7 @@ export async function POST(req: Request) {
             imageMonthlyLimit:     body.imageMonthlyLimit,
             allowedModels:         body.allowedModels,
             allowedImageQualities: body.allowedImageQualities,
+            preferredModel:        body.preferredModel,
             warningThresholds:     body.warningThresholds ?? [0.75, 0.90, 1.0],
             hardStop:              body.hardStop ?? true,
             enabled:               body.enabled ?? true,
