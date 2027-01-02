@@ -97,7 +97,7 @@ interface FormSerialized {
     targetRoles?: string[]
     closedAt?: string | null
     responseCount: number
-    discordMessage?: { title: string; body: string }
+    discordMessage?: { title: string; body: string; completeBy?: string }
 }
 
 type QuestionType = FormQuestionType
@@ -221,14 +221,15 @@ function DiscordMessagePanel({
     formTitle,
     onChange,
 }: {
-    value: { title: string; body: string } | undefined
+    value: { title: string; body: string; completeBy?: string } | undefined
     formTitle: string
-    onChange: (v: { title: string; body: string } | undefined) => void
+    onChange: (v: { title: string; body: string; completeBy?: string } | undefined) => void
 }) {
     const [open, setOpen] = useState(false)
     const [enabled, setEnabled] = useState(!!value)
     const title = value?.title ?? ''
     const body = value?.body ?? ''
+    const completeBy = value?.completeBy ?? ''
 
     function handleEnable(checked: boolean) {
         setEnabled(checked)
@@ -239,8 +240,15 @@ function DiscordMessagePanel({
         }
     }
 
+    function handleChange(patch: Partial<{ title: string; body: string; completeBy?: string }>) {
+        onChange({ title, body, completeBy: completeBy || undefined, ...patch })
+    }
+
     const previewTitle = title || `A new form has been sent to you: ${formTitle}`
     const previewBody = body || 'Please complete the form at the link below.'
+
+    // Compute Unix timestamp for the <t:...:F> preview
+    const completeByUnix = completeBy ? Math.floor(new Date(completeBy).getTime() / 1000) : null
 
     return (
         <div style={{ border: '1px solid rgba(237,237,237,0.1)', background: 'rgba(0,0,0,0.2)' }}>
@@ -274,7 +282,7 @@ function DiscordMessagePanel({
                                 <input
                                     style={inputStyle}
                                     value={title}
-                                    onChange={e => onChange({ title: e.target.value, body })}
+                                    onChange={e => handleChange({ title: e.target.value })}
                                     placeholder={`A new form has been sent to you: ${formTitle}`}
                                 />
                             </div>
@@ -283,8 +291,17 @@ function DiscordMessagePanel({
                                 <textarea
                                     style={textareaStyle}
                                     value={body}
-                                    onChange={e => onChange({ title, body: e.target.value })}
+                                    onChange={e => handleChange({ body: e.target.value })}
                                     placeholder='Please complete the form at the link below.'
+                                />
+                            </div>
+                            <div>
+                                <div style={sectionLabel}>Complete by (optional)</div>
+                                <input
+                                    type='datetime-local'
+                                    style={{ ...inputStyle, colorScheme: 'dark' }}
+                                    value={completeBy}
+                                    onChange={e => handleChange({ completeBy: e.target.value || undefined })}
                                 />
                             </div>
 
@@ -293,6 +310,11 @@ function DiscordMessagePanel({
                                 <div style={{ fontSize: '0.6rem', letterSpacing: '0.12em', textTransform: 'uppercase', color: 'rgba(237,237,237,0.35)', marginBottom: 6 }}>Preview</div>
                                 <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#ededed', marginBottom: 4 }}>{previewTitle}</div>
                                 <div style={{ fontSize: '0.76rem', color: 'rgba(237,237,237,0.65)', whiteSpace: 'pre-wrap' }}>{previewBody}</div>
+                                {completeByUnix && (
+                                    <div style={{ fontSize: '0.76rem', color: 'rgba(237,237,237,0.65)', marginTop: 4 }}>
+                                        <strong>Complete by:</strong> {`<t:${completeByUnix}:F>`}
+                                    </div>
+                                )}
                                 <div style={{ marginTop: 8, fontSize: '0.72rem', color: 'rgba(93,170,255,0.9)', textDecoration: 'underline', cursor: 'default' }}>Complete Form</div>
                                 <div style={{ fontSize: '0.6rem', color: 'rgba(237,237,237,0.25)', marginTop: 6 }}>ASOT Dashboard</div>
                             </div>
@@ -304,85 +326,100 @@ function DiscordMessagePanel({
     )
 }
 
-// ── Conditional logic row ────────────────────────────────────────────────────
+// ── Pathway row ──────────────────────────────────────────────────────────────
+// Replaces the old "Show Conditionally" system. Each answer option on a
+// choice-type question can route the respondent to a specific question or page.
 
-function ConditionalRow({
+function PathwayRow({
     question,
-    allQuestions,
+    pageIndex,
+    pages,
     onChange,
 }: {
     question: FormQuestion
-    allQuestions: FormQuestion[]
+    pageIndex: number
+    pages: FormPageSerialized[]
     onChange: (q: FormQuestion) => void
 }) {
-    const logic = question.conditionalLogic
-    const hasCondition = !!logic?.showIf
+    const isChoiceType = question.type === 'multiple_choice' || question.type === 'checkboxes' || question.type === 'dropdown'
+    if (!isChoiceType) return null
 
-    function setCondition(enabled: boolean) {
-        if (!enabled) {
-            onChange({ ...question, conditionalLogic: undefined })
-        } else {
-            const firstOther = allQuestions.find(q => q.id !== question.id && q.type !== 'section_header')
-            onChange({
-                ...question,
-                conditionalLogic: {
-                    showIf: {
-                        questionId: firstOther?.id ?? '',
-                        operator: 'equals',
-                        value: '',
-                    },
-                },
-            })
-        }
+    const pathwayEnabled = !!question.pathwayEnabled
+    const pathways = question.optionPathways ?? {}
+    const currentPage = pages[pageIndex]
+    const questionsOnPage = currentPage?.questions ?? []
+
+    function setPathwayEnabled(checked: boolean) {
+        onChange({ ...question, pathwayEnabled: checked || undefined, optionPathways: checked ? pathways : undefined })
     }
 
-    function patchShowIf(patch: Partial<NonNullable<NonNullable<FormQuestion['conditionalLogic']>['showIf']>>) {
-        if (!logic?.showIf) return
-        onChange({ ...question, conditionalLogic: { showIf: { ...logic.showIf, ...patch } } })
+    function setOptionPathway(opt: string, target: FormPathwayTarget) {
+        onChange({ ...question, optionPathways: { ...pathways, [opt]: target } })
     }
 
-    const otherQuestions = allQuestions.filter(q => q.id !== question.id && q.type !== 'section_header')
+    function pathwayValueFor(opt: string): string {
+        const val = pathways[opt]
+        if (!val || val === 'next_question') return 'next_question'
+        if (val === 'next_page') return 'next_page'
+        if (typeof val === 'object' && 'questionId' in val) return `q:${val.questionId}`
+        if (typeof val === 'object' && 'pageId' in val) return `p:${val.pageId}`
+        return 'next_question'
+    }
+
+    function handlePathwaySelect(opt: string, raw: string) {
+        if (raw === 'next_question') { setOptionPathway(opt, 'next_question'); return }
+        if (raw === 'next_page') { setOptionPathway(opt, 'next_page'); return }
+        if (raw.startsWith('q:')) { setOptionPathway(opt, { questionId: raw.slice(2) }); return }
+        if (raw.startsWith('p:')) { setOptionPathway(opt, { pageId: raw.slice(2) }); return }
+    }
 
     return (
         <div style={{ marginTop: 8, paddingTop: 8, borderTop: `1px solid ${LINE}` }}>
             <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: '0.72rem', color: 'rgba(237,237,237,0.55)' }}>
                 <input
                     type='checkbox'
-                    checked={hasCondition}
-                    onChange={e => setCondition(e.target.checked)}
+                    checked={pathwayEnabled}
+                    onChange={e => setPathwayEnabled(e.target.checked)}
                     style={{ accentColor: RED }}
                 />
-                Show conditionally
+                Set Pathway
             </label>
 
-            {hasCondition && logic?.showIf && (
-                <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-                    <span style={{ fontSize: '0.68rem', color: 'rgba(237,237,237,0.4)' }}>Show if</span>
-                    <select
-                        style={{ ...inputStyle, width: 'auto', flex: '1 1 140px' }}
-                        value={logic.showIf.questionId}
-                        onChange={e => patchShowIf({ questionId: e.target.value })}
-                    >
-                        <option value=''>— pick question —</option>
-                        {otherQuestions.map(q => (
-                            <option key={q.id} value={q.id}>{q.title || `(untitled: ${q.type})`}</option>
-                        ))}
-                    </select>
-                    <select
-                        style={{ ...inputStyle, width: 'auto', flex: '0 0 auto' }}
-                        value={logic.showIf.operator}
-                        onChange={e => patchShowIf({ operator: e.target.value as 'equals' | 'not_equals' | 'contains' })}
-                    >
-                        <option value='equals'>equals</option>
-                        <option value='not_equals'>does not equal</option>
-                        <option value='contains'>contains</option>
-                    </select>
-                    <input
-                        style={{ ...inputStyle, flex: '1 1 100px' }}
-                        value={logic.showIf.value}
-                        onChange={e => patchShowIf({ value: e.target.value })}
-                        placeholder='value…'
-                    />
+            {pathwayEnabled && (
+                <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <div style={{ fontSize: '0.62rem', color: 'rgba(237,237,237,0.35)', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: 2 }}>
+                        Goes to per answer
+                    </div>
+                    {(question.options ?? []).map(opt => (
+                        <div key={opt} style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                            <span style={{ fontSize: '0.74rem', color: 'rgba(237,237,237,0.65)', minWidth: 100, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 180 }}>
+                                {opt || '(empty)'}
+                            </span>
+                            <span style={{ fontSize: '0.62rem', color: 'rgba(237,237,237,0.3)' }}>→</span>
+                            <select
+                                style={{ ...inputStyle, flex: '1 1 180px', padding: '5px 8px', fontSize: '0.74rem' }}
+                                value={pathwayValueFor(opt)}
+                                onChange={e => handlePathwaySelect(opt, e.target.value)}
+                            >
+                                <option value='next_question'>Next question</option>
+                                {questionsOnPage
+                                    .filter(q => q.id !== question.id && q.type !== 'section_header')
+                                    .map((q, qi) => (
+                                        <option key={q.id} value={`q:${q.id}`}>
+                                            Q: {q.title || `(untitled #${qi + 1})`}
+                                        </option>
+                                    ))}
+                                {pages.length > 1 && <option value='next_page'>Next page</option>}
+                                {pages
+                                    .filter((_, pi) => pi !== pageIndex)
+                                    .map((pg, pi) => (
+                                        <option key={pg.id} value={`p:${pg.id}`}>
+                                            Page: {pg.title || `Page ${pages.indexOf(pg) + 1}`}
+                                        </option>
+                                    ))}
+                            </select>
+                        </div>
+                    ))}
                 </div>
             )}
         </div>
@@ -395,7 +432,8 @@ function QuestionEditor({
     question,
     index,
     total,
-    allQuestions,
+    pageIndex,
+    pages,
     onChange,
     onDelete,
     onMoveUp,
@@ -404,7 +442,8 @@ function QuestionEditor({
     question: FormQuestion
     index: number
     total: number
-    allQuestions: FormQuestion[]
+    pageIndex: number
+    pages: FormPageSerialized[]
     onChange: (q: FormQuestion) => void
     onDelete: () => void
     onMoveUp: () => void
@@ -593,11 +632,12 @@ function QuestionEditor({
                 </div>
             )}
 
-            {/* Conditional logic */}
+            {/* Pathway routing */}
             {question.type !== 'section_header' && (
-                <ConditionalRow
+                <PathwayRow
                     question={question}
-                    allQuestions={allQuestions}
+                    pageIndex={pageIndex}
+                    pages={pages}
                     onChange={onChange}
                 />
             )}
@@ -649,7 +689,7 @@ function PageEditor({
     page,
     pageIndex,
     totalPages,
-    allQuestions,
+    pages,
     onChange,
     onDelete,
     onMoveUp,
@@ -658,7 +698,7 @@ function PageEditor({
     page: FormPageSerialized
     pageIndex: number
     totalPages: number
-    allQuestions: FormQuestion[]
+    pages: FormPageSerialized[]
     onChange: (p: FormPageSerialized) => void
     onDelete: () => void
     onMoveUp: () => void
@@ -736,7 +776,8 @@ function PageEditor({
                                 question={q}
                                 index={i}
                                 total={page.questions.length}
-                                allQuestions={allQuestions}
+                                pageIndex={pageIndex}
+                                pages={pages}
                                 onChange={nq => updateQuestion(i, nq)}
                                 onDelete={() => deleteQuestion(i)}
                                 onMoveUp={() => moveQuestion(i, -1)}
@@ -910,9 +951,8 @@ function FormBuilder({
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<string | null>(null)
 
-    // Flat list of all questions (for conditional logic dropdowns)
-    const allQuestions = pages.flatMap(p => p.questions)
-    const totalQuestions = allQuestions.length
+    // Flat list of all questions (used for total count display)
+    const totalQuestions = pages.reduce((s, p) => s + p.questions.length, 0)
 
     function updatePage(i: number, p: FormPageSerialized) {
         setPages(prev => { const n = [...prev]; n[i] = p; return n })
@@ -1041,7 +1081,7 @@ function FormBuilder({
                             page={page}
                             pageIndex={pi}
                             totalPages={pages.length}
-                            allQuestions={allQuestions}
+                            pages={pages}
                             onChange={p => updatePage(pi, p)}
                             onDelete={() => deletePage(pi)}
                             onMoveUp={() => movePage(pi, -1)}
@@ -1336,6 +1376,12 @@ export default function FormsTab() {
     const [sendLoading, setSendLoading] = useState(false)
     const [sendMsg, setSendMsg] = useState<{ ok: boolean; text: string } | null>(null)
 
+    // Generic confirm modal (replaces window.confirm for destructive actions)
+    const [confirmModal, setConfirmModal] = useState<{ open: boolean; message: string; onConfirm: () => void }>({ open: false, message: '', onConfirm: () => {} })
+    function showConfirm(message: string, onConfirm: () => void) {
+        setConfirmModal({ open: true, message, onConfirm })
+    }
+
     const loadForms = useCallback(async () => {
         setLoading(true)
         try {
@@ -1376,12 +1422,13 @@ export default function FormsTab() {
         }
     }
 
-    async function deleteForm(form: FormSerialized) {
-        if (!confirm(`Delete "${form.title}"? This cannot be undone.`)) return
-        const res = await fetch(`/api/forms/${form._id}`, { method: 'DELETE' })
-        if (res.ok) {
-            setForms(prev => prev.filter(f => f._id !== form._id))
-        }
+    function deleteForm(form: FormSerialized) {
+        showConfirm(`Delete "${form.title}"? This cannot be undone.`, async () => {
+            const res = await fetch(`/api/forms/${form._id}`, { method: 'DELETE' })
+            if (res.ok) {
+                setForms(prev => prev.filter(f => f._id !== form._id))
+            }
+        })
     }
 
     async function sendForm(formId: string) {
@@ -1486,6 +1533,29 @@ export default function FormsTab() {
                             onSend={() => { setSendingFormId(form._id); setSendMsg(null) }}
                         />
                     ))}
+                </div>
+            )}
+
+            {/* Confirm modal — form delete */}
+            {confirmModal.open && (
+                <div style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(0,0,0,0.8)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <div style={{ background: '#111', border: '1px solid rgba(255,255,255,0.1)', borderTop: '2px solid rgba(219,0,29,0.5)', padding: '24px 28px', maxWidth: 440, width: '90%' }}>
+                        <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'rgba(237,237,237,0.9)', marginBottom: 16, lineHeight: 1.5 }}>{confirmModal.message}</div>
+                        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+                            <button
+                                onClick={() => setConfirmModal(m => ({ ...m, open: false }))}
+                                style={{ padding: '7px 18px', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.12)', color: 'rgba(237,237,237,0.5)', cursor: 'pointer', fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.08em' }}
+                            >
+                                CANCEL
+                            </button>
+                            <button
+                                onClick={() => { setConfirmModal(m => ({ ...m, open: false })); confirmModal.onConfirm() }}
+                                style={{ padding: '7px 18px', background: 'rgba(219,0,29,0.12)', border: '1px solid rgba(219,0,29,0.45)', color: 'rgba(219,0,29,0.9)', cursor: 'pointer', fontSize: '0.72rem', fontWeight: 800, letterSpacing: '0.08em' }}
+                            >
+                                DELETE
+                            </button>
+                        </div>
+                    </div>
                 </div>
             )}
         </div>
