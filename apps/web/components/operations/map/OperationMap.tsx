@@ -250,7 +250,11 @@ export default function OperationMap({
 }: Props) {
     const containerRef = useRef<HTMLDivElement>(null)
     const mapRef = useRef<L.Map | null>(null)
-    const satOverlaysRef = useRef<L.ImageOverlay[]>([])
+    // Satellite overlays cached per world name — mirrors geoJsonCacheRef so switching
+    // modes doesn't destroy and re-fetch the tile images each time.
+    const satOverlaysCacheRef = useRef<Map<string, L.ImageOverlay[]>>(new Map())
+    // Tracks which sat overlays are currently shown on the map (for hide/show without remove).
+    const activeSatWorldRef = useRef<string | null>(null)
     const geoJsonCacheRef = useRef<Map<string, { all: L.FeatureGroup; detail: L.FeatureGroup }>>(new Map())
     const lastFitWorldRef = useRef<string | null>(null)
     const annotationLayersRef = useRef<Map<string, L.Layer>>(new Map())
@@ -532,15 +536,33 @@ export default function OperationMap({
             }
             drawCursorRef.current = drawCursor
 
+            // RAF-batch cursor redraws so multiple mousemove events arriving in the
+            // same frame collapse into one canvas draw call rather than repainting
+            // on every pixel of movement.
+            let cursorRafId = 0
+            let pendingCursorPos: { x: number; y: number } | null = null
+            let pendingCursorLl: { lat: number; lng: number } | null = null
+            function scheduleCursorDraw(sp: { x: number; y: number } | null, ll: { lat: number; lng: number } | null) {
+                pendingCursorPos = sp
+                pendingCursorLl  = ll
+                if (cursorRafId) return
+                cursorRafId = requestAnimationFrame(() => {
+                    cursorRafId = 0
+                    drawCursorRef.current?.(pendingCursorPos, pendingCursorLl)
+                })
+            }
+
             map.on('mousemove', (e: any) => {
                 const sp = map.latLngToContainerPoint(e.latlng) as { x: number; y: number }
                 lastMousePosRef.current = sp
                 document.body.classList.add('suppress-custom-cursor')
-                drawCursorRef.current?.(sp, e.latlng as { lat: number; lng: number })
+                scheduleCursorDraw(sp, e.latlng as { lat: number; lng: number })
             })
             map.on('mouseout', () => {
                 lastMousePosRef.current = null
                 document.body.classList.remove('suppress-custom-cursor')
+                // Immediate clear — no need to wait for next frame
+                if (cursorRafId) { cancelAnimationFrame(cursorRafId); cursorRafId = 0 }
                 drawCursorRef.current?.(null, null)
             })
             // Re-draw label when map pans (screen pos fixed, latlng changes)
@@ -548,8 +570,9 @@ export default function OperationMap({
                 const sp = lastMousePosRef.current
                 if (!sp) return
                 const ll = map.containerPointToLatLng([sp.x, sp.y] as any) as any
-                drawCursorRef.current?.(sp, ll as { lat: number; lng: number })
+                scheduleCursorDraw(sp, ll as { lat: number; lng: number })
             })
+            map.on('unload', () => { if (cursorRafId) { cancelAnimationFrame(cursorRafId); cursorRafId = 0 } })
 
             // Right-click: delete hovered annotation (suppress browser context menu)
             const el = containerRef.current
@@ -619,9 +642,13 @@ export default function OperationMap({
         w: MapWorld | null,
         mode: MapMode,
     ) {
-        // Clear sat overlays
-        satOverlaysRef.current.forEach(o => map.removeLayer(o))
-        satOverlaysRef.current = []
+        // Hide all cached sat overlay groups (don't remove from DOM — keep for re-use)
+        satOverlaysCacheRef.current.forEach((overlays, worldName) => {
+            if (worldName !== (mode === 'sat' ? w?.name : null)) {
+                overlays.forEach(o => { if (map.hasLayer(o)) map.removeLayer(o) })
+            }
+        })
+        activeSatWorldRef.current = null
         // Hide all cached GeoJSON groups (don't destroy — keep for re-use)
         geoJsonCacheRef.current.forEach(c => {
             if (map.hasLayer(c.all)) map.removeLayer(c.all)
@@ -650,16 +677,41 @@ export default function OperationMap({
             // tiles are stored as .png but the old hardcoded path used .jpg.
             const { worldSize, satTiles: n, name, satFormat = 'png' } = w
             const tileM = worldSize / n
-            for (let col = 0; col < n; col++) {
-                for (let row = 0; row < n; row++) {
-                    const southLat = worldSize - (row + 1) * tileM
-                    const northLat = worldSize - row * tileM
-                    const bounds: L.LatLngBoundsLiteral = [[southLat, col * tileM], [northLat, (col + 1) * tileM]]
-                    const overlay = L.imageOverlay(`/map-assets/${name}/sat/${col}/${row}.${satFormat}`, bounds, { pane: 'mapContent' })
-                    overlay.addTo(map)
-                    satOverlaysRef.current.push(overlay)
+
+            let cached = satOverlaysCacheRef.current.get(name)
+            if (!cached) {
+                // Pre-warm the browser cache for all tiles in parallel before adding
+                // overlays to the map. Leaflet's imageOverlay uses <img> elements
+                // internally — if the response is already in the HTTP cache the image
+                // loads synchronously from memory rather than triggering a repaint
+                // stagger as each tile arrives from the network.
+                const urls: string[] = []
+                for (let col = 0; col < n; col++) {
+                    for (let row = 0; row < n; row++) {
+                        urls.push(`/map-assets/${name}/sat/${col}/${row}.${satFormat}`)
+                    }
                 }
+                // Fire all tile fetches in parallel; ignore errors — the overlay
+                // will fall back to a broken image rather than crashing.
+                await Promise.all(urls.map(url => fetch(url, { priority: 'low' as RequestInit['priority'] }).catch(() => null)))
+
+                // Build overlays after the browser cache is warm
+                const overlays: L.ImageOverlay[] = []
+                for (let col = 0; col < n; col++) {
+                    for (let row = 0; row < n; row++) {
+                        const southLat = worldSize - (row + 1) * tileM
+                        const northLat = worldSize - row * tileM
+                        const bounds: L.LatLngBoundsLiteral = [[southLat, col * tileM], [northLat, (col + 1) * tileM]]
+                        overlays.push(L.imageOverlay(`/map-assets/${name}/sat/${col}/${row}.${satFormat}`, bounds, { pane: 'mapContent' }))
+                    }
+                }
+                cached = overlays
+                satOverlaysCacheRef.current.set(name, cached)
             }
+
+            // Show the cached overlays (add to map if not already there)
+            cached.forEach(o => { if (!map.hasLayer(o)) o.addTo(map) })
+            activeSatWorldRef.current = name
         } else {
             // mode === 'map' (simplified topo) or 'terrain' (coloured DEM) — cached per world+mode
             const cacheKey = `${w.name}-${mode}`

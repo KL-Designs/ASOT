@@ -239,6 +239,10 @@ export default function CommunityTicketsTab() {
                         const catMeta = CAT_META[cat]
                         const active = catItems.filter(t => ACTIVE_STATUSES.includes(t.status) && !t.isDeleted)
                         const closed = catItems.filter(t => !ACTIVE_STATUSES.includes(t.status) || t.isDeleted)
+                        // Auto-expand closed section if search matches any ticket in it
+                        const q = search.trim().toLowerCase()
+                        const searchMatchesClosed = q ? closed.some(t => t.title.toLowerCase().includes(q) || t.authorName.toLowerCase().includes(q)) : false
+                        const closedIsCollapsed = !!(collapsedCats[cat] ?? true) && !searchMatchesClosed
 
                         return (
                             <div key={cat}>
@@ -260,15 +264,15 @@ export default function CommunityTicketsTab() {
                                     <div style={{ fontSize: '0.72rem', color: 'rgba(237,237,237,0.2)', padding: '12px 0', fontStyle: 'italic' }}>No active tickets.</div>
                                 )}
 
-                                {/* Closed (collapsible per category, default collapsed) */}
+                                {/* Closed (collapsible per category, default collapsed; auto-expands on search match) */}
                                 {closed.length > 0 && (
                                     <div>
                                         <button onClick={() => toggleCatCollapsed(cat)} style={{ display: 'flex', alignItems: 'center', gap: 6, background: 'transparent', border: 'none', borderTop: `1px solid ${catMeta.borderColor}55`, padding: '6px 0', cursor: 'pointer', color: 'rgba(237,237,237,0.25)', fontSize: '0.62rem', fontWeight: 700, letterSpacing: '0.12em', width: '100%' }}>
-                                            {(collapsedCats[cat] ?? true) ? <KeyboardArrowDown style={{ fontSize: 14 }} /> : <KeyboardArrowUp style={{ fontSize: 14 }} />}
+                                            {closedIsCollapsed ? <KeyboardArrowDown style={{ fontSize: 14 }} /> : <KeyboardArrowUp style={{ fontSize: 14 }} />}
                                             CLOSED / RESOLVED
                                             <span style={{ fontFamily: 'monospace' }}>[{String(closed.length).padStart(2, '0')}]</span>
                                         </button>
-                                        {!(collapsedCats[cat] ?? true) && (
+                                        {!closedIsCollapsed && (
                                             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 6, marginTop: 6 }}>
                                                 {closed.map(t => <TicketCard key={t._id} t={t} catMeta={catMeta} onStatusChange={handleStatusChange} onDelete={handleDelete} onRestore={handleRestore} onView={id => router.push(`/tickets/${id}?returnTo=${encodeURIComponent('/dashboard/j4?tab=3')}` as any)} isUpdating={updatingId === t._id} />)}
                                             </div>

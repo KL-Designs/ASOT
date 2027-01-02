@@ -126,6 +126,8 @@ function ImportModal({
 
     // HTML tab state
     const [htmlInput, setHtmlInput] = useState('')
+    const [htmlFileName, setHtmlFileName] = useState<string | null>(null)
+    const [htmlDragOver, setHtmlDragOver] = useState(false)
     const [parsedItems, setParsedItems] = useState<ImportPreviewItem[]>([])
     const [htmlFetching, setHtmlFetching] = useState(false)
     const [htmlError, setHtmlError] = useState<string | null>(null)
@@ -191,6 +193,19 @@ function ImportModal({
     }
 
     // ── HTML tab handlers ──
+
+    const loadHtmlFile = (file: File) => {
+        if (!file.name.toLowerCase().endsWith('.html') && file.type !== 'text/html') {
+            setHtmlError('Please upload an HTML file.')
+            return
+        }
+        setHtmlFileName(file.name)
+        setHtmlError(null)
+        setParsedItems([])
+        const reader = new FileReader()
+        reader.onload = e => { setHtmlInput(e.target?.result as string ?? '') }
+        reader.readAsText(file)
+    }
 
     const parseIds = (html: string): string[] => {
         const ids: string[] = []
@@ -365,15 +380,36 @@ function ImportModal({
                 {/* Tab: HTML Mod List */}
                 {tab === 'html' && (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                        <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                            <span style={sectionLabel}>Paste Workshop collection HTML</span>
-                            <textarea
-                                style={{ ...input, minHeight: 120, resize: 'vertical', fontSize: '0.72rem', fontFamily: 'monospace' }}
-                                value={htmlInput}
-                                onChange={e => { setHtmlInput(e.target.value); setParsedItems([]); setHtmlError(null) }}
-                                placeholder='Paste the page source of a Steam Workshop collection here…'
-                            />
-                        </label>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                            <span style={sectionLabel}>Upload Workshop collection HTML file</span>
+                            {htmlFileName ? (
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', background: 'rgba(219,0,29,0.06)', border: '1px solid rgba(219,0,29,0.3)' }}>
+                                    <span style={{ fontSize: '0.78rem', color: 'var(--txt-2)', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{htmlFileName}</span>
+                                    <button type='button' style={{ ...btn(), fontSize: '0.58rem', padding: '3px 9px' }} onClick={() => { setHtmlFileName(null); setHtmlInput(''); setParsedItems([]); setHtmlError(null) }}>Clear</button>
+                                </div>
+                            ) : (
+                                <label
+                                    style={{
+                                        display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
+                                        minHeight: 100, padding: 20, cursor: 'pointer',
+                                        background: htmlDragOver ? 'rgba(219,0,29,0.08)' : 'rgba(0,0,0,0.25)',
+                                        border: `2px dashed ${htmlDragOver ? 'rgba(219,0,29,0.6)' : 'var(--line-2)'}`,
+                                        transition: 'background 0.12s, border-color 0.12s',
+                                    }}
+                                    onDragOver={e => { e.preventDefault(); setHtmlDragOver(true) }}
+                                    onDragLeave={() => setHtmlDragOver(false)}
+                                    onDrop={e => { e.preventDefault(); setHtmlDragOver(false); const f = e.dataTransfer.files[0]; if (f) loadHtmlFile(f) }}
+                                >
+                                    <input type='file' accept='.html,text/html' style={{ display: 'none' }} onChange={e => { const f = e.target.files?.[0]; if (f) loadHtmlFile(f) }} />
+                                    <span style={{ fontSize: '0.78rem', color: 'var(--txt-3)', textAlign: 'center', pointerEvents: 'none' }}>
+                                        Drop HTML file here or click to browse
+                                    </span>
+                                    <span style={{ fontSize: '0.65rem', color: 'var(--txt-3)', marginTop: 4, opacity: 0.6, pointerEvents: 'none' }}>
+                                        .html only — save the Steam Workshop collection page as a file
+                                    </span>
+                                </label>
+                            )}
+                        </div>
                         <button type='button' style={btn(true)} onClick={() => void handleParseHtml()} disabled={htmlFetching || !htmlInput.trim()}>
                             {htmlFetching ? 'Fetching metadata…' : 'Parse & Preview'}
                         </button>
@@ -447,6 +483,15 @@ export default function ModDatabaseTab() {
 
     // Expanded card
     const [expandedId, setExpandedId] = useState<string | null>(null)
+
+    // Detail modal (double-click)
+    const [detailMod, setDetailMod] = useState<ModView | null>(null)
+
+    // Confirm modal
+    const [confirmModal, setConfirmModal] = useState<{ open: boolean; message: string; onConfirm: () => void }>({ open: false, message: '', onConfirm: () => {} })
+    function showConfirm(message: string, onConfirm: () => void) {
+        setConfirmModal({ open: true, message, onConfirm })
+    }
 
     // Sync Now
     const [syncing, setSyncing] = useState(false)
@@ -527,22 +572,21 @@ export default function ModDatabaseTab() {
         setSubmitting(false)
     }
 
-    const handleDelete = async (id: string) => {
-        if (!window.confirm('Delete this mod entry? This cannot be undone.')) return
-        const res = await fetch(`/api/j2/mods/${id}`, { method: 'DELETE' }).catch(() => null)
-        if (!res?.ok) { alert('Delete failed.'); return }
-        setExpandedId(null)
-        load(search || undefined)
+    const handleDelete = (id: string) => {
+        showConfirm('Delete this mod entry? This cannot be undone.', async () => {
+            const res = await fetch(`/api/j2/mods/${id}`, { method: 'DELETE' }).catch(() => null)
+            if (!res?.ok) { alert('Delete failed.'); return }
+            setExpandedId(null)
+            setDetailMod(null)
+            load(search || undefined)
+        })
     }
 
     const handleSyncNow = async () => {
         setSyncing(true)
         setSyncMsg(null)
         try {
-            const res = await fetch('/api/cron/workshop-sync', {
-                method: 'POST',
-                headers: { authorization: `Bearer ${process.env.NEXT_PUBLIC_CRON_SECRET ?? ''}` },
-            })
+            const res = await fetch('/api/j2/workshop-sync', { method: 'POST' })
             const data = await res.json() as { updated?: number; error?: string }
             if (!res.ok) { setSyncMsg(data.error ?? 'Sync failed.'); return }
             setSyncMsg(`Synced — ${data.updated ?? 0} item(s) updated.`)
@@ -559,6 +603,99 @@ export default function ModDatabaseTab() {
 
     return (
         <div style={{ padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: 16 }}>
+
+            {/* Confirm modal */}
+            {confirmModal.open && (
+                <div style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(0,0,0,0.8)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <div style={{ background: '#111', border: '1px solid var(--line-2)', borderTop: '2px solid rgba(219,0,29,0.5)', padding: '24px 28px', maxWidth: 440, width: '90%' }}>
+                        <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'rgba(237,237,237,0.9)', marginBottom: 16, lineHeight: 1.5 }}>{confirmModal.message}</div>
+                        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+                            <button onClick={() => setConfirmModal(m => ({ ...m, open: false }))} style={{ padding: '7px 18px', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.12)', color: 'rgba(237,237,237,0.5)', cursor: 'pointer', fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.08em' }}>CANCEL</button>
+                            <button onClick={() => { setConfirmModal(m => ({ ...m, open: false })); confirmModal.onConfirm() }} style={{ padding: '7px 18px', background: 'rgba(219,0,29,0.12)', border: '1px solid rgba(219,0,29,0.45)', color: 'rgba(219,0,29,0.9)', cursor: 'pointer', fontSize: '0.72rem', fontWeight: 800, letterSpacing: '0.08em' }}>DELETE</button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Detail modal (double-click) */}
+            {detailMod && (
+                <div style={{ position: 'fixed', inset: 0, zIndex: 9000, background: 'rgba(0,0,0,0.75)', display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={() => setDetailMod(null)}>
+                    <div style={{ background: 'var(--bg-2, #1a1a1a)', border: '1px solid var(--line-2)', padding: 28, width: '100%', maxWidth: 720, maxHeight: '90vh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 14 }} onClick={e => e.stopPropagation()}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
+                            <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start', flex: 1, minWidth: 0 }}>
+                                {detailMod.thumbnailUrl && (
+                                    // eslint-disable-next-line @next/next/no-img-element
+                                    <img src={detailMod.thumbnailUrl} alt={detailMod.name} style={{ width: 160, height: 90, objectFit: 'cover', border: '1px solid var(--line-2)', flexShrink: 0 }} />
+                                )}
+                                <div style={{ flex: 1, minWidth: 0 }}>
+                                    <div style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--foreground)', lineHeight: 1.3, marginBottom: 4 }}>{detailMod.name}</div>
+                                    {detailMod.author && <div style={{ fontSize: '0.78rem', color: 'var(--txt-3)', marginBottom: 6 }}>by {detailMod.author}</div>}
+                                    {detailMod.flags.length > 0 && (
+                                        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                                            {detailMod.flags.map(f => (
+                                                <span key={f} style={{ fontSize: '0.55rem', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', padding: '2px 7px', background: FLAG_COLOURS[f] ?? 'rgba(120,120,120,0.2)', border: `1px solid ${FLAG_BORDER[f] ?? 'rgba(180,180,180,0.4)'}`, color: 'var(--foreground)' }}>{f}</span>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                            <button onClick={() => setDetailMod(null)} style={{ background: 'none', border: 'none', color: 'rgba(237,237,237,0.4)', cursor: 'pointer', fontSize: '1.3rem', lineHeight: 1, padding: '0 4px', flexShrink: 0 }}>×</button>
+                        </div>
+
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                            <div>
+                                <span style={sectionLabel}>Last Used</span>
+                                <p style={{ margin: '3px 0 0', fontSize: '0.82rem', color: 'var(--txt-2)' }}>{fmtDate(detailMod.lastUsed)}</p>
+                            </div>
+                            <div>
+                                <span style={sectionLabel}>Last Workshop Update</span>
+                                <p style={{ margin: '3px 0 0', fontSize: '0.82rem', color: 'var(--txt-2)' }}>{detailMod.lastWorkshopSync ? fmtDate(detailMod.lastWorkshopSync) : 'Never'}</p>
+                            </div>
+                            <div>
+                                <span style={sectionLabel}>Added</span>
+                                <p style={{ margin: '3px 0 0', fontSize: '0.82rem', color: 'var(--txt-2)' }}>{fmtDate(detailMod.addedAt)}</p>
+                            </div>
+                        </div>
+
+                        {detailMod.pros.length > 0 && (
+                            <div>
+                                <span style={{ ...sectionLabel, color: 'rgba(76,175,80,0.8)' }}>Pros</span>
+                                <ul style={{ margin: '4px 0 0', padding: '0 0 0 16px' }}>
+                                    {detailMod.pros.map((p, i) => <li key={i} style={{ fontSize: '0.82rem', color: 'var(--txt-2)', marginBottom: 3 }}>{p}</li>)}
+                                </ul>
+                            </div>
+                        )}
+                        {detailMod.cons.length > 0 && (
+                            <div>
+                                <span style={{ ...sectionLabel, color: 'rgba(219,0,29,0.8)' }}>Cons</span>
+                                <ul style={{ margin: '4px 0 0', padding: '0 0 0 16px' }}>
+                                    {detailMod.cons.map((c, i) => <li key={i} style={{ fontSize: '0.82rem', color: 'var(--txt-2)', marginBottom: 3 }}>{c}</li>)}
+                                </ul>
+                            </div>
+                        )}
+                        {detailMod.notes && (
+                            <div>
+                                <span style={sectionLabel}>Notes</span>
+                                <p style={{ margin: '4px 0 0', fontSize: '0.82rem', color: 'var(--txt-2)', lineHeight: 1.5 }}>{detailMod.notes}</p>
+                            </div>
+                        )}
+
+                        {detailMod.workshopUrl && (
+                            <a href={detailMod.workshopUrl} target='_blank' rel='noopener noreferrer' style={{ fontSize: '0.78rem', color: 'var(--txt-2)', textDecoration: 'underline' }}>
+                                Steam Workshop ↗
+                            </a>
+                        )}
+
+                        <div style={{ display: 'flex', gap: 8 }}>
+                            <button type='button' style={btn()} onClick={() => { openEdit(detailMod); setDetailMod(null) }}>Edit</button>
+                            {isLead && (
+                                <button type='button' style={btn(false, true)} onClick={() => handleDelete(detailMod._id)}>Delete</button>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            )}
+
             {/* Toolbar */}
             <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
                 <input
@@ -672,6 +809,7 @@ export default function ModDatabaseTab() {
                                 transition: 'border-color 0.12s',
                             }}
                             onClick={() => setExpandedId(expanded ? null : mod._id)}
+                            onDoubleClick={e => { e.stopPropagation(); setDetailMod(mod) }}
                         >
                             {/* Thumbnail */}
                             {mod.thumbnailUrl && (
@@ -704,15 +842,13 @@ export default function ModDatabaseTab() {
                                     Last used: {fmtDate(mod.lastUsed)}
                                 </span>
 
-                                {mod.lastWorkshopSync && (
-                                    <span style={{ fontSize: '0.63rem', color: 'var(--txt-3)' }}>
-                                        Last synced: {fmtDate(mod.lastWorkshopSync)}
-                                    </span>
-                                )}
-
                                 {/* Expanded detail */}
                                 {expanded && (
                                     <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 8 }} onClick={e => e.stopPropagation()}>
+                                        <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
+                                            <span style={{ fontSize: '0.68rem', color: 'var(--txt-3)' }}>Last used: {fmtDate(mod.lastUsed)}</span>
+                                            <span style={{ fontSize: '0.68rem', color: 'var(--txt-3)' }}>Last Workshop Update: {mod.lastWorkshopSync ? fmtDate(mod.lastWorkshopSync) : 'Never'}</span>
+                                        </div>
                                         {mod.pros.length > 0 && (
                                             <div>
                                                 <span style={{ ...sectionLabel, color: 'rgba(76,175,80,0.8)' }}>Pros</span>

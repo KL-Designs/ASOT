@@ -57,7 +57,7 @@ export default function RecruitmentBreakPopup() {
         setOpen(false)
     }
 
-    if (!breakData?.active || !breakData.startDate || !breakData.endDate) return null
+    if (!breakData?.active) return null
 
     const canDismiss = countdown <= 0
 
@@ -65,6 +65,7 @@ export default function RecruitmentBreakPopup() {
     const title    = breakData.popupTitle?.trim() || 'Recruitment Break'
     const bodyText = breakData.popupBody?.trim() || null
     const imageUrl = breakData.popupImageUrl?.trim() || null
+    const hasDates = !!(breakData.startDate && breakData.endDate)
 
     return (
         <Dialog
@@ -124,16 +125,16 @@ export default function RecruitmentBreakPopup() {
                     >
                         {bodyText}
                     </Typography>
-                ) : (
+                ) : hasDates ? (
                     <>
                         <Typography
                             fontSize='0.82rem'
                             style={{ color: 'rgba(237,237,237,0.75)', lineHeight: 1.7, marginBottom: 8 }}
                         >
                             ASOT is currently on a recruitment break from{' '}
-                            <strong style={{ color: '#ededed' }}>{formatDate(breakData.startDate)}</strong>
+                            <strong style={{ color: '#ededed' }}>{formatDate(breakData.startDate!)}</strong>
                             {' '}to{' '}
-                            <strong style={{ color: '#ededed' }}>{formatDate(breakData.endDate)}</strong>.
+                            <strong style={{ color: '#ededed' }}>{formatDate(breakData.endDate!)}</strong>.
                         </Typography>
                         <Typography
                             fontSize='0.82rem'
@@ -142,6 +143,13 @@ export default function RecruitmentBreakPopup() {
                             Recruitment and training continue at reduced tempo during this period. You may still submit an application — your submission will be reviewed when full tempo resumes.
                         </Typography>
                     </>
+                ) : (
+                    <Typography
+                        fontSize='0.82rem'
+                        style={{ color: 'rgba(237,237,237,0.75)', lineHeight: 1.7, marginBottom: 24 }}
+                    >
+                        ASOT is currently on a recruitment break.
+                    </Typography>
                 )}
 
                 {/* Continue Application button with countdown */}

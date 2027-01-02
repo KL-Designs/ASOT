@@ -20,12 +20,12 @@ const PLATOON_CALLSIGNS = [
     {
         platoon: '1 PL Orders',
         color: '#f59e0b',
-        callsigns: ['1-1 Alpha', '1-1 Bravo', '1-1 Charlie'],
+        callsigns: ['1-1 PLT HQ', '1-1 Alpha', '1-1 Bravo', '1-1 Charlie'],
     },
     {
         platoon: '2 PL Orders',
         color: '#2a9d74',
-        callsigns: ['1-2 Alpha', '1-2 Bravo', '1-2 Charlie'],
+        callsigns: ['1-2 PLT HQ', '1-2 Alpha', '1-2 Bravo', '1-2 Charlie'],
     },
     {
         platoon: '3 PL Orders',

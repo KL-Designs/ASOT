@@ -52,9 +52,44 @@ const questionCard: React.CSSProperties = {
     marginBottom: 12,
 }
 
-// ── Conditional logic evaluation ─────────────────────────────────────────
+// ── Pathway evaluation ────────────────────────────────────────────────────
+// Compute the set of question IDs that should be skipped on the current page
+// based on the currently selected answers for pathway-enabled questions.
 
-function isQuestionVisible(
+function computeSkippedQuestions(
+    questions: FormQuestion[],
+    answers: Record<string, string | string[] | number>,
+): Set<string> {
+    const skipped = new Set<string>()
+
+    for (const q of questions) {
+        if (!q.pathwayEnabled || !q.optionPathways) continue
+        if (skipped.has(q.id)) continue // already skipped — don't process its pathways
+
+        const answer = answers[q.id]
+        if (answer === undefined || answer === null || answer === '') continue
+
+        const answerKey = Array.isArray(answer) ? answer[0] : String(answer)
+        const target = q.optionPathways[answerKey]
+        if (!target || target === 'next_question' || target === 'next_page') continue
+
+        if (typeof target === 'object' && 'questionId' in target) {
+            // Skip everything between this question and the target question
+            const thisIdx = questions.findIndex(x => x.id === q.id)
+            const targetIdx = questions.findIndex(x => x.id === target.questionId)
+            if (targetIdx > thisIdx + 1) {
+                for (let i = thisIdx + 1; i < targetIdx; i++) {
+                    skipped.add(questions[i].id)
+                }
+            }
+        }
+    }
+
+    return skipped
+}
+
+/** Legacy conditional logic — kept for backward compatibility with existing forms. */
+function isQuestionVisibleLegacy(
     question: FormQuestion,
     answers: Record<string, string | string[] | number>,
 ): boolean {
@@ -309,18 +344,59 @@ export default function FormPageClient({
     const page = pages[currentPage] ?? pages[0]
     const isLastPage = currentPage === totalPages - 1
 
+    // Pathway: which questions on the current page are skipped (greyed out)
+    const skippedOnPage = computeSkippedQuestions(page?.questions ?? [], answers)
+
     function setAnswer(qid: string, val: string | string[] | number) {
         setAnswers(prev => ({ ...prev, [qid]: val }))
         setErrors(prev => { const n = new Set(prev); n.delete(qid); return n })
     }
 
+    /** Check whether a page-navigation pathway should fire after answering. */
+    function getPagePathwayFromAnswer(qid: string, val: string | string[] | number): 'next_page' | { pageId: string } | null {
+        const q = (page?.questions ?? []).find(x => x.id === qid)
+        if (!q?.pathwayEnabled || !q.optionPathways) return null
+        const answerKey = Array.isArray(val) ? val[0] : String(val)
+        const target = q.optionPathways[answerKey]
+        if (!target) return null
+        if (target === 'next_page') return 'next_page'
+        if (typeof target === 'object' && 'pageId' in target) return target
+        return null
+    }
+
+    function setAnswerWithPathway(qid: string, val: string | string[] | number) {
+        setAnswers(prev => ({ ...prev, [qid]: val }))
+        setErrors(prev => { const n = new Set(prev); n.delete(qid); return n })
+
+        // Handle page-level pathway navigation
+        const pageTarget = getPagePathwayFromAnswer(qid, val)
+        if (pageTarget === 'next_page') {
+            const nextPage = currentPage + 1
+            if (nextPage < totalPages) {
+                setCurrentPage(nextPage)
+                window.scrollTo({ top: 0, behavior: 'smooth' })
+            }
+        } else if (pageTarget && typeof pageTarget === 'object' && 'pageId' in pageTarget) {
+            const targetIdx = pages.findIndex(p => p.id === pageTarget.pageId)
+            if (targetIdx >= 0) {
+                setCurrentPage(targetIdx)
+                window.scrollTo({ top: 0, behavior: 'smooth' })
+            }
+        }
+    }
+
     function visibleQuestionsOnPage(): FormQuestion[] {
-        return (page?.questions ?? []).filter(q => isQuestionVisible(q, answers))
+        return (page?.questions ?? []).filter(q => isQuestionVisibleLegacy(q, answers))
+    }
+
+    /** Questions that should be interactive (not skipped by a pathway). */
+    function activeQuestionsOnPage(): FormQuestion[] {
+        return visibleQuestionsOnPage().filter(q => !skippedOnPage.has(q.id))
     }
 
     function validateCurrentPage(): boolean {
         const newErrors = new Set<string>()
-        for (const q of visibleQuestionsOnPage()) {
+        for (const q of activeQuestionsOnPage()) {
             if (q.type === 'section_header' || !q.required) continue
             const val = answers[q.id]
             if (val === undefined || val === null || val === '' || (Array.isArray(val) && val.length === 0)) {
@@ -348,11 +424,12 @@ export default function FormPageClient({
         e.preventDefault()
         if (!validateCurrentPage()) return
 
-        // Collect IDs of questions that were actually visible across ALL pages
+        // Collect IDs of questions that were actually active (visible + not skipped) across ALL pages
         const visibleQIds = new Set<string>()
         for (const pg of pages) {
+            const pgSkipped = computeSkippedQuestions(pg.questions, answers)
             for (const q of pg.questions) {
-                if (isQuestionVisible(q, answers)) visibleQIds.add(q.id)
+                if (isQuestionVisibleLegacy(q, answers) && !pgSkipped.has(q.id)) visibleQIds.add(q.id)
             }
         }
 
@@ -477,16 +554,23 @@ export default function FormPageClient({
             )}
 
             <form onSubmit={handleSubmit} noValidate>
-                {/* Questions on current page */}
-                {visibleQuestions.map(q => (
-                    <QuestionInput
-                        key={q.id}
-                        question={q}
-                        value={answers[q.id]}
-                        onChange={val => setAnswer(q.id, val)}
-                        error={errors.has(q.id)}
-                    />
-                ))}
+                {/* Questions on current page — skipped questions are greyed out and non-interactive */}
+                {visibleQuestions.map(q => {
+                    const isSkipped = skippedOnPage.has(q.id)
+                    return (
+                        <div
+                            key={q.id}
+                            style={isSkipped ? { opacity: 0.35, pointerEvents: 'none', userSelect: 'none' } : undefined}
+                        >
+                            <QuestionInput
+                                question={q}
+                                value={answers[q.id]}
+                                onChange={val => setAnswerWithPathway(q.id, val)}
+                                error={errors.has(q.id)}
+                            />
+                        </div>
+                    )
+                })}
 
                 {/* Anonymous toggle — only show on last page */}
                 {isLastPage && allowAnonymous && isLoggedIn && (
