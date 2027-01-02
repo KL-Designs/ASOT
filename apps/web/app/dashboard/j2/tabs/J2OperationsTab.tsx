@@ -2834,9 +2834,7 @@ export default function J2OperationsTab({ isJ4 = false, userId = '' }: { isJ4?: 
                                 <select
                                     value={scopeFilter}
                                     onChange={e => handleScopeChange(e.target.value as ScopeFilter)}
-                                    onFocus={e => e.currentTarget.classList.add('suppress-custom-cursor')}
-                                    onBlur={e => e.currentTarget.classList.remove('suppress-custom-cursor')}
-                                    style={{ width: 130, height: 28, background: 'rgba(0,0,0,0.5)', border: '1px solid rgba(255,255,255,0.12)', borderRight: 'none', color: 'rgba(237,237,237,0.85)', fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.06em', padding: '0 8px', cursor: 'pointer', outline: 'none', appearance: 'auto' }}
+                                    style={{ width: 130, height: 28, background: 'rgba(0,0,0,0.5)', border: '1px solid rgba(255,255,255,0.12)', borderRight: 'none', color: 'rgba(237,237,237,0.85)', fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.06em', padding: '0 8px', cursor: 'default', outline: 'none', appearance: 'auto' }}
                                 >
                                     <option value='Mine'>Mine Only</option>
                                     <option value='All'>All</option>
@@ -2852,9 +2850,7 @@ export default function J2OperationsTab({ isJ4 = false, userId = '' }: { isJ4?: 
                                 <select
                                     value={typeFilter}
                                     onChange={e => setTypeFilter(e.target.value as TypeFilter)}
-                                    onFocus={e => e.currentTarget.classList.add('suppress-custom-cursor')}
-                                    onBlur={e => e.currentTarget.classList.remove('suppress-custom-cursor')}
-                                    style={{ width: 130, height: 28, background: 'rgba(0,0,0,0.5)', border: '1px solid rgba(255,255,255,0.12)', borderRight: 'none', color: 'rgba(237,237,237,0.85)', fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.06em', padding: '0 8px', cursor: 'pointer', outline: 'none', appearance: 'auto' }}
+                                    style={{ width: 130, height: 28, background: 'rgba(0,0,0,0.5)', border: '1px solid rgba(255,255,255,0.12)', borderRight: 'none', color: 'rgba(237,237,237,0.85)', fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.06em', padding: '0 8px', cursor: 'default', outline: 'none', appearance: 'auto' }}
                                 >
                                     <option value='All'>All</option>
                                     <option value='Campaigns'>Campaigns</option>
@@ -2871,9 +2867,7 @@ export default function J2OperationsTab({ isJ4 = false, userId = '' }: { isJ4?: 
                                 <select
                                     value={statusFilter}
                                     onChange={e => setStatusFilter(e.target.value as StatusFilter)}
-                                    onFocus={e => e.currentTarget.classList.add('suppress-custom-cursor')}
-                                    onBlur={e => e.currentTarget.classList.remove('suppress-custom-cursor')}
-                                    style={{ width: 130, height: 28, background: 'rgba(0,0,0,0.5)', border: '1px solid rgba(255,255,255,0.12)', color: 'rgba(237,237,237,0.85)', fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.06em', padding: '0 8px', cursor: 'pointer', outline: 'none', appearance: 'auto' }}
+                                    style={{ width: 130, height: 28, background: 'rgba(0,0,0,0.5)', border: '1px solid rgba(255,255,255,0.12)', color: 'rgba(237,237,237,0.85)', fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.06em', padding: '0 8px', cursor: 'default', outline: 'none', appearance: 'auto' }}
                                 >
                                     <option value='All'>All</option>
                                     <option value='In Development'>In Development</option>

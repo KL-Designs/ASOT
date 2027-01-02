@@ -1165,22 +1165,34 @@ export default function MasterSheetTab() {
        Both are only attached while there is something to lose.
     */
     const hasPending = pendingChanges.size > 0
-    useEffect(() => {
-        if (!hasPending) return
 
-        const onBeforeUnload = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = '' }
+    // Ref wrapper so the event listener always sees the current value without
+    // being recreated on every change (which would cause listener churn).
+    const hasPendingRef = useRef(hasPending)
+    useEffect(() => { hasPendingRef.current = hasPending }, [hasPending])
+
+    useEffect(() => {
+        const onBeforeUnload = (e: BeforeUnloadEvent) => {
+            if (!hasPendingRef.current) return
+            e.preventDefault(); e.returnValue = ''
+        }
 
         const onClick = (e: MouseEvent) => {
+            if (!hasPendingRef.current) return
             // A modified click opens a new tab; this page stays where it is.
             if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
             const link = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null
             if (!link || link.target === '_blank' || link.hasAttribute('download')) return
             const url = new URL(link.href, window.location.href)
-            if (url.origin === window.location.origin && url.pathname === window.location.pathname) return
+            // Skip external-origin links and same-page anchors with identical path+search
+            if (url.origin !== window.location.origin) return
+            const currentFull = window.location.pathname + window.location.search + window.location.hash
+            const targetFull = url.pathname + url.search + url.hash
+            if (targetFull === currentFull) return
             // Intercept the navigation and show our in-page confirm modal instead
             e.preventDefault()
             e.stopPropagation()
-            setLeaveModal({ open: true, href: url.pathname + url.search + url.hash })
+            setLeaveModal({ open: true, href: targetFull })
         }
 
         window.addEventListener('beforeunload', onBeforeUnload)
@@ -1189,7 +1201,8 @@ export default function MasterSheetTab() {
             window.removeEventListener('beforeunload', onBeforeUnload)
             document.removeEventListener('click', onClick, true)
         }
-    }, [hasPending])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [])
 
     function switchTab(t: FullTab) {
         setActiveTab(t)
