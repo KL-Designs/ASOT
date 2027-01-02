@@ -1,6 +1,6 @@
 # Part D — Misc API
 
-Covers `app/api/{teamspeak,cron,applications,me,gallery,community,uploads,minigame,members,notifications,upload,services-asot,recruit-session,maps,map-presets,loadouts,dev,tfar,shoot,preferences,ping,orbat,milpacs,membercount,logout,generate,credits,award-request,auth,dashboard}/**/route.ts` (excludes `gallery/admin/**`, which belongs to the admin catalog). 88 route files.
+Covers `app/api/{teamspeak,cron,applications,me,gallery,community,uploads,minigame,members,notifications,upload,services-asot,recruit-session,maps,map-presets,loadouts,dev,tfar,shoot,preferences,ping,orbat,milpacs,membercount,logout,generate,credits,award-request,auth,dashboard,ai,forms}/**/route.ts` (excludes `gallery/admin/**`, which belongs to the admin catalog). 90+ route files.
 
 ### dashboard (1 file)
 
@@ -602,3 +602,14 @@ Both explicitly marked "DEV-ONLY — delete before deploying to production" in s
 ## /api/admin/certificate-signatory
 
 - **GET** — returns `{positionId, activePositionId, signatory, positions[]}` for the J4 Website Settings → Certificates picker: the chosen CHQ position (null when unset), the one actually in use, the resolved signature block, and every `companyHQ` ORBAT slot with its current holder. **PUT** `{positionId}` — sets or (with null) clears the choice; rejects an id that isn't a real `companyHQ` position, so a bad id can't silently unsign every certificate. Auth: `client.hasRoles(me, PERMISSIONS.departments.j4)`. Stores only the position id in `Db.siteSettings` `_id: 'certificateSignatory'`, never a name. Logs `orbat.certificateSignatory.set`. Collections: `Db.siteSettings`, `Db.orbatPositions`, `Db.users`.
+
+---
+
+## `app/api/ai/` (AI service endpoints)
+
+#### /api/ai/summarise
+- **POST** — generates an AI plain-text summary of an operation briefing section. Body: `{ content: string, format?: string, callsign?: string, operationId?: string }`. Fetches all `approved: true` entries from `Db.j2Acronyms` and injects them as a glossary block in the system prompt so the AI uses the correct ASOT-specific expansions. If `callsign` is provided, instructs the AI to append a `HIGHLIGHTED_PHRASES_JSON: [...]` block to its output listing phrases relevant to that callsign (including "All C/S" / "All elements" / unit-wide tasks); the route strips that block from the summary and returns it as `highlightedPhrases` in the response. After generating the summary, scans the original content for potential unknown acronyms (all-uppercase or containing `/`, ≥2 chars, not in a common-words stop-list, not already in `Db.j2Acronyms`) and upserts each as `approved: false` using `updateOne` with `$setOnInsert` (idempotent). Returns `AiSummariseResponse { summary: string, highlightedPhrases?: string[] }`. Feature: `'operations.summarise'`. Collections: `Db.j2Acronyms`. Auth: inherits from `callText()` in `lib/ai/service.ts`.
+
+**Types** (`types/ai.d.ts`):
+- `J2Acronym` — `{ _id, abbreviation, expansion, approved, suggestedFrom?, createdAt }`. Stored in `Db.j2Acronyms` (`j2_acronyms` collection). `approved: false` entries are AI-suggested candidates; `approved: true` entries feed the summarise glossary.
+- `AiSummariseResponse` — `{ summary: string, highlightedPhrases?: string[] }` — the shape returned by `POST /api/ai/summarise`.

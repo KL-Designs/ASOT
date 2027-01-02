@@ -146,3 +146,20 @@ interface AiUsageAggregates {
     requestCount: number
     errorCount: number
 }
+
+/** Response shape for POST /api/ai/summarise */
+interface AiSummariseResponse {
+    summary: string
+    highlightedPhrases?: string[]
+}
+
+/** J2 acronym dictionary entry — approved entries feed the AI summarise glossary;
+ *  unapproved ones are AI-suggested candidates awaiting J2 review. */
+interface J2Acronym {
+    _id: import('mongodb').ObjectId
+    abbreviation: string      // e.g. "C/S", "All C/S", "TF"
+    expansion: string         // e.g. "Callsign", "All Callsigns", "Task Force"
+    approved: boolean         // false = AI-suggested, needs J2 review
+    suggestedFrom?: string    // operation/document context where AI found it
+    createdAt: Date
+}

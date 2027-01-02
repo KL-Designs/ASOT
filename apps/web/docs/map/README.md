@@ -13,7 +13,7 @@ Full inventory of every page, API route, and `lib`/`types`/`components` file in 
 | Part | File | Scope |
 |---|---|---|
 | A | [a-admin-api.md](a-admin-api.md) | `app/api/admin/**` — 78 routes (activity, tickets, calendar, j1, j4 mastersheet/member-emails, meetings, members, orbat, quiz, retired) |
-| B | [b-operations-j2-api.md](b-operations-j2-api.md) | `app/api/operations/**` + `app/api/j2/**` — 53 routes (ops CRUD, campaigns, attendance, OCAP, J2 workspace, dev-checks) |
+| B | [b-operations-j2-api.md](b-operations-j2-api.md) | `app/api/operations/**` + `app/api/j2/**` — 55 routes (ops CRUD, campaigns, attendance, OCAP, J2 workspace, dev-checks, acronym dictionary) |
 | C | [c-training-tickets-sops-api.md](c-training-tickets-sops-api.md) | `app/api/training/**`, `training-docs/**`, `tickets/**` (community feedback), `sops/**`, `backups/**` — 50 routes |
 | D | [d-misc-api.md](d-misc-api.md) | Everything else under `app/api/**` — teamspeak, cron, applications (public join flow), me, gallery, community, uploads, minigame, members, notifications, misc single-route features — 79 routes |
 | E | [e-dashboard-j1-j4.md](e-dashboard-j1-j4.md) | `app/dashboard/j1/**`–`j4/**` — recruitment, mission-making, training, administration panels |
@@ -51,6 +51,8 @@ Full inventory of every page, API route, and `lib`/`types`/`components` file in 
 | OCAP after-action recordings | B (`/api/operations/ocap/**`), G (`OcapLinkPanel.tsx`, `OcapStatsPanel.tsx`), H (`lib/ocap.ts`) |
 | J2 member workspace (files/docs/versions) | B (`/api/j2/workspace/**`), E (`j2/tabs/MembersWorkspaceTab.tsx`) |
 | Mission development checks / dev-checks | B (`/api/j2/dev-checks/**`), E (`j2/tabs/MissionChecksTab.tsx`), D (`cron/dev-check-escalation`) |
+| J2 AI Acronym Dictionary (approved entries feed AI summarise glossary; AI-suggested pending entries await J2 lead review) | B (`/api/j2/acronyms`, `/api/j2/acronyms/[id]`), E (`j2/tabs/AcronymsTab.tsx`, `J2Panel.tsx` Admin section), D (`/api/ai/summarise` — auto-suggests on summary generation), H (`types/ai.d.ts` `J2Acronym`) |
+| AI text summarise (operation briefing sections, callsign-specific phrase highlights) | D (`/api/ai/summarise`), H (`components/editor/CollabEditor.tsx` `handleSummarise`/`applyHighlightsToSummary`, `types/ai.d.ts` `AiSummariseResponse`) |
 | Collaborative editor (TipTap/Y.js/Hocuspocus) | H (`components/editor/CollabEditor.tsx`, `PageSidebar.tsx`, `ImageNodeView.tsx`, `SimpleEditor.tsx`, `server.mjs` Hocuspocus setup), D (`/api/auth/collab`, `/api/me/token`) |
 | Operation map (Leaflet, annotations, METIS/A3 icons, SQF export) | H (`components/operations/map/**`, `lib/sqf-export.ts`), G (`/maps`, `/operations/[id]/map`) |
 | Training (types, events, RSVP, tickets, requests, docs) | C (`/api/training/**`), E (J3 tabs), F (`unit/training-docs/TrainingHub.tsx`, `EventsTab.tsx`, `RequestsTab.tsx`, `TrainingDocsPanel.tsx` — two distinct doc concepts, see note in F), H (`lib/training/**`, `types/training.d.ts`) |
