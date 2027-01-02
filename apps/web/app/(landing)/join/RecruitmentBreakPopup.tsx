@@ -7,9 +7,12 @@ const SESSION_KEY = 'asot_recruitment_break_shown'
 const COUNTDOWN_SECS = 5
 
 interface BreakData {
-    active:    boolean
-    startDate?: string
-    endDate?:   string
+    active:       boolean
+    startDate?:   string
+    endDate?:     string
+    popupTitle?:  string
+    popupBody?:   string
+    popupImageUrl?: string
 }
 
 function formatDate(iso: string): string {
@@ -58,6 +61,11 @@ export default function RecruitmentBreakPopup() {
 
     const canDismiss = countdown <= 0
 
+    // Custom or default content
+    const title    = breakData.popupTitle?.trim() || 'Recruitment Break'
+    const bodyText = breakData.popupBody?.trim() || null
+    const imageUrl = breakData.popupImageUrl?.trim() || null
+
     return (
         <Dialog
             open={open}
@@ -93,47 +101,71 @@ export default function RecruitmentBreakPopup() {
                     letterSpacing='0.1em'
                     style={{ textTransform: 'uppercase', marginBottom: 20 }}
                 >
-                    Recruitment Break
+                    {title}
                 </Typography>
 
-                {/* Body */}
-                <Typography
-                    fontSize='0.82rem'
-                    style={{ color: 'rgba(237,237,237,0.75)', lineHeight: 1.7, marginBottom: 8 }}
-                >
-                    ASOT is currently on a recruitment break from{' '}
-                    <strong style={{ color: '#ededed' }}>{formatDate(breakData.startDate)}</strong>
-                    {' '}to{' '}
-                    <strong style={{ color: '#ededed' }}>{formatDate(breakData.endDate)}</strong>.
-                </Typography>
-                <Typography
-                    fontSize='0.82rem'
-                    style={{ color: 'rgba(237,237,237,0.55)', lineHeight: 1.7, marginBottom: 24 }}
-                >
-                    Recruitment and training continue at reduced tempo during this period. You may still submit an application — your submission will be reviewed when full tempo resumes.
-                </Typography>
+                {/* Optional image */}
+                {imageUrl && (
+                    <div style={{ marginBottom: 20, overflow: 'hidden', maxHeight: 180 }}>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                            src={imageUrl}
+                            alt=''
+                            style={{ width: '100%', objectFit: 'cover', display: 'block' }}
+                        />
+                    </div>
+                )}
 
-                {/* Dismiss button with countdown */}
+                {/* Body — custom or default */}
+                {bodyText ? (
+                    <Typography
+                        fontSize='0.82rem'
+                        style={{ color: 'rgba(237,237,237,0.75)', lineHeight: 1.7, marginBottom: 24, whiteSpace: 'pre-wrap' }}
+                    >
+                        {bodyText}
+                    </Typography>
+                ) : (
+                    <>
+                        <Typography
+                            fontSize='0.82rem'
+                            style={{ color: 'rgba(237,237,237,0.75)', lineHeight: 1.7, marginBottom: 8 }}
+                        >
+                            ASOT is currently on a recruitment break from{' '}
+                            <strong style={{ color: '#ededed' }}>{formatDate(breakData.startDate)}</strong>
+                            {' '}to{' '}
+                            <strong style={{ color: '#ededed' }}>{formatDate(breakData.endDate)}</strong>.
+                        </Typography>
+                        <Typography
+                            fontSize='0.82rem'
+                            style={{ color: 'rgba(237,237,237,0.55)', lineHeight: 1.7, marginBottom: 24 }}
+                        >
+                            Recruitment and training continue at reduced tempo during this period. You may still submit an application — your submission will be reviewed when full tempo resumes.
+                        </Typography>
+                    </>
+                )}
+
+                {/* Continue Application button with countdown */}
                 <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
                     <button
                         onClick={dismiss}
                         disabled={!canDismiss}
-                        aria-label={canDismiss ? 'Dismiss this notice' : `Please wait ${countdown} seconds`}
+                        aria-label={canDismiss ? 'Continue to application' : `Please wait ${countdown} seconds`}
                         style={{
-                            background:    canDismiss ? 'rgba(219,0,29,0.25)' : 'rgba(255,255,255,0.05)',
-                            border:        `1px solid ${canDismiss ? 'rgba(219,0,29,0.45)' : 'rgba(255,255,255,0.12)'}`,
-                            color:         canDismiss ? '#ededed' : 'rgba(237,237,237,0.35)',
-                            padding:       '8px 22px',
+                            background:    canDismiss ? 'rgba(34,197,94,0.25)' : 'rgba(255,255,255,0.05)',
+                            border:        `2px solid ${canDismiss ? 'rgba(34,197,94,0.6)' : 'rgba(255,255,255,0.12)'}`,
+                            color:         canDismiss ? 'rgba(134,239,172,0.95)' : 'rgba(237,237,237,0.35)',
+                            padding:       '11px 28px',
                             cursor:        canDismiss ? 'pointer' : 'not-allowed',
-                            fontSize:      '0.72rem',
+                            fontSize:      '0.78rem',
                             fontWeight:    700,
                             letterSpacing: '0.12em',
                             textTransform: 'uppercase',
-                            transition:    'background 0.2s, border-color 0.2s, color 0.2s',
-                            minWidth:      112,
+                            transition:    'background 0.25s, border-color 0.25s, color 0.25s',
+                            minWidth:      160,
+                            boxShadow:     canDismiss ? '0 0 12px rgba(34,197,94,0.15)' : 'none',
                         }}
                     >
-                        {canDismiss ? 'Dismiss' : `Dismiss (${countdown})`}
+                        {canDismiss ? 'Continue Application' : `Continue Application (${countdown})`}
                     </button>
                 </div>
             </DialogContent>

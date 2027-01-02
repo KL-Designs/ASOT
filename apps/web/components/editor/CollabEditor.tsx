@@ -2625,6 +2625,11 @@ function SectionEditor({ ydoc, sectionId, pageId, pageTitle, provider, user, upl
     const uploadingImageRef = useRef(false)
     const pasteUploadRef = useRef<(file: File) => void>(() => {})
     const heightDragRef = useRef({ startY: 0, startH: 0 })
+    // AI Summarise
+    const [summariseExpanded, setSummariseExpanded] = useState(false)
+    const [summarising, setSummarising] = useState(false)
+    const [summaryResult, setSummaryResult] = useState<string | null>(null)
+    const [summaryFormat, setSummaryFormat] = useState<'paragraphs' | 'dot_points' | null>(null)
 
     useEffect(() => {
         const smeta = ydoc.getMap<string>(metaKey)
@@ -2782,6 +2787,55 @@ function SectionEditor({ ydoc, sectionId, pageId, pageTitle, provider, user, upl
     }
     pasteUploadRef.current = handleImageUpload
 
+    /** Extract plain text from a Y.XmlFragment by walking its children. */
+    function extractPlainText(frag: Y.XmlFragment): string {
+        const parts: string[] = []
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        function walk(node: any) {
+            if (node instanceof Y.XmlText) {
+                parts.push(node.toString())
+            } else if (typeof node.toArray === 'function') {
+                node.toArray().forEach((child: any) => walk(child))
+            }
+        }
+        walk(frag)
+        return parts.join(' ').replace(/\s+/g, ' ').trim()
+    }
+
+    async function handleSummarise(format: 'paragraphs' | 'dot_points') {
+        const frag = ydoc.getXmlFragment(contentKey)
+        const content = extractPlainText(frag)
+        if (!content) return
+        setSummarising(true)
+        setSummaryResult(null)
+        setSummaryFormat(format)
+        try {
+            const res = await fetch('/api/ai/summarise', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ content, format }),
+            })
+            const json = await res.json()
+            if (json.summary) {
+                setSummaryResult(json.summary)
+            } else {
+                setSummaryResult(json.error || 'Summarisation failed.')
+            }
+        } catch {
+            setSummaryResult('Error contacting AI service.')
+        } finally {
+            setSummarising(false)
+        }
+    }
+
+    function applySummary() {
+        if (!editor || !summaryResult) return
+        editor.commands.setContent(summaryResult)
+        setSummaryResult(null)
+        setSummariseExpanded(false)
+        setSummaryFormat(null)
+    }
+
     if (!editor) return null
 
     const chromeVisible = hovered || confirmingRemove
@@ -2921,6 +2975,67 @@ function SectionEditor({ ydoc, sectionId, pageId, pageTitle, provider, user, upl
                     style={{ height: 8, cursor: 'ns-resize', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(255,255,255,0.015)', borderTop: '1px solid rgba(255,255,255,0.04)' }}
                     title='Drag to set minimum height'>
                     <div style={{ width: 28, height: 2, background: 'rgba(255,255,255,0.1)', borderRadius: 1 }} />
+                </div>
+            )}
+
+            {/* AI Summarise — only shown in edit mode when section has content */}
+            {!readOnly && !editor.isEmpty && (
+                <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    {!summariseExpanded ? (
+                        <button type='button'
+                            onClick={() => setSummariseExpanded(true)}
+                            style={{ alignSelf: 'flex-start', padding: '3px 10px', fontSize: '0.6rem', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', background: 'transparent', border: '1px solid var(--line-2)', color: 'var(--ink-3)', cursor: 'pointer', borderRadius: 'var(--r)', transition: 'color 0.12s, border-color 0.12s' }}
+                            onMouseEnter={e => { e.currentTarget.style.color = 'var(--ink)'; e.currentTarget.style.borderColor = 'var(--line)' }}
+                            onMouseLeave={e => { e.currentTarget.style.color = 'var(--ink-3)'; e.currentTarget.style.borderColor = 'var(--line-2)' }}
+                        >
+                            AI Summarise
+                        </button>
+                    ) : (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                            {!summarising && !summaryResult && (
+                                <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                                    <button type='button'
+                                        onClick={() => handleSummarise('paragraphs')}
+                                        style={{ padding: '3px 10px', fontSize: '0.6rem', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', background: 'rgba(var(--acc-rgb),0.08)', border: '1px solid rgba(var(--acc-rgb),0.3)', color: 'var(--acc)', cursor: 'pointer', borderRadius: 'var(--r)' }}
+                                    >Paragraphs</button>
+                                    <button type='button'
+                                        onClick={() => handleSummarise('dot_points')}
+                                        style={{ padding: '3px 10px', fontSize: '0.6rem', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', background: 'rgba(var(--acc-rgb),0.08)', border: '1px solid rgba(var(--acc-rgb),0.3)', color: 'var(--acc)', cursor: 'pointer', borderRadius: 'var(--r)' }}
+                                    >Dot Points</button>
+                                    <button type='button'
+                                        onClick={() => { setSummariseExpanded(false); setSummaryResult(null); setSummaryFormat(null) }}
+                                        style={{ padding: '3px 8px', fontSize: '0.6rem', fontWeight: 700, background: 'transparent', border: '1px solid var(--line-2)', color: 'var(--ink-3)', cursor: 'pointer', borderRadius: 'var(--r)' }}
+                                    >✕</button>
+                                </div>
+                            )}
+                            {summarising && (
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '4px 0' }}>
+                                    <span style={{ fontFamily: 'var(--mono)', fontSize: '0.6rem', color: 'var(--ink-3)', letterSpacing: '0.12em', textTransform: 'uppercase' }}>Summarising…</span>
+                                </div>
+                            )}
+                            {summaryResult && !summarising && (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                                    <div style={{ fontSize: '0.72rem', color: 'rgba(237,237,237,0.75)', background: 'var(--s1)', border: '1px solid var(--line)', borderRadius: 'var(--r)', padding: '10px 12px', lineHeight: 1.6, whiteSpace: 'pre-wrap', maxHeight: 200, overflowY: 'auto' }} className='thin-scroll'>
+                                        {summaryResult}
+                                    </div>
+                                    <div style={{ display: 'flex', gap: 6 }}>
+                                        <button type='button'
+                                            onClick={applySummary}
+                                            style={{ padding: '3px 10px', fontSize: '0.6rem', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', background: 'rgba(var(--acc-rgb),0.15)', border: '1px solid rgba(var(--acc-rgb),0.4)', color: 'var(--acc)', cursor: 'pointer', borderRadius: 'var(--r)' }}
+                                        >Replace Section</button>
+                                        <button type='button'
+                                            onClick={() => { setSummaryResult(null); setSummariseExpanded(false); setSummaryFormat(null) }}
+                                            style={{ padding: '3px 8px', fontSize: '0.6rem', fontWeight: 700, background: 'transparent', border: '1px solid var(--line-2)', color: 'var(--ink-3)', cursor: 'pointer', borderRadius: 'var(--r)' }}
+                                        >Dismiss</button>
+                                        <button type='button'
+                                            onClick={() => { setSummaryResult(null); setSummaryFormat(null) }}
+                                            style={{ padding: '3px 8px', fontSize: '0.6rem', fontWeight: 700, background: 'transparent', border: '1px solid var(--line-2)', color: 'var(--ink-3)', cursor: 'pointer', borderRadius: 'var(--r)' }}
+                                        >Try Again</button>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    )}
                 </div>
             )}
         </div>

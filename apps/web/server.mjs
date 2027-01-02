@@ -960,6 +960,27 @@ async function triggerTrainingDocRemindersCron() {
 setInterval(triggerTrainingDocRemindersCron, 6 * 60 * 60 * 1000)
 triggerTrainingDocRemindersCron()
 
+// ── Recruitment break auto-activate cron (daily at 3am) ──────────────────────
+// Row 391: flips `active` on/off when autoActivate is enabled and today
+// crosses startDate/endDate. Runs at the same 3am window as the TS snapshot
+// so it picks up the current date reliably.
+
+async function triggerRecruitmentBreakCron() {
+    await trackJob('cron:recruitment-break', async () => {
+        try {
+            const res = await fetch(`http://localhost:${port}/api/cron/recruitment-break`, { headers: { authorization: `Bearer ${process.env.CRON_SECRET}` } })
+            if (!res.ok) {
+                console.error(`[cron/recruitment-break] HTTP ${res.status}`)
+                return
+            }
+            const data = await res.json()
+            if (data.changed) console.log(`[cron/recruitment-break] tick — action=${data.action} today=${data.today}`)
+        } catch (e) {
+            console.error('[cron/recruitment-break] Error:', e.message)
+        }
+    })
+}
+
 // msUntilNext3am is still used by the TeamSpeak daily snapshot scheduler below.
 function msUntilNext3am() {
     const now = new Date()
@@ -1004,6 +1025,12 @@ async function triggerTsSnapshot() {
 setTimeout(() => {
     triggerTsSnapshot()
     setInterval(triggerTsSnapshot, 24 * 60 * 60 * 1000)
+}, msUntilNext3am())
+
+// Run recruitment break auto-activate at the same 3am window
+setTimeout(() => {
+    triggerRecruitmentBreakCron()
+    setInterval(triggerRecruitmentBreakCron, 24 * 60 * 60 * 1000)
 }, msUntilNext3am())
 
 // ── TeamSpeak offline client cache (refresh every 15 min) ────────────────────

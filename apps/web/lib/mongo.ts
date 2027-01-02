@@ -77,6 +77,8 @@ const DbInterface = {
     siteSettings: db.collection('site_settings') as MongoCollection<{ _id: string } & Record<string, unknown>>,
     /** Row 391: singleton document for the mid/end-of-year recruitment break popup. */
     recruitmentBreak: db.collection('site_settings') as MongoCollection<RecruitmentBreakSettings>,
+    /** Row 391: singleton document controlling whether the Enlist button points at Discord or the website flow. */
+    enlistMode: db.collection('site_settings') as MongoCollection<EnlistModeSettings>,
     operationTemplates: db.collection('operation_templates') as MongoCollection<OperationTemplate>,
     operationCampaigns: db.collection('operation_campaigns') as MongoCollection<OperationCampaign>,
     campaignMissions: db.collection('campaign_missions') as MongoCollection<CampaignMission>,

@@ -18,34 +18,47 @@ export async function GET() {
     const doc = await Db.recruitmentBreak.findOne({ _id: SETTING_ID }).catch(() => null)
 
     if (!doc) {
-        return NextResponse.json({ active: false, startDate: '', endDate: '' })
+        return NextResponse.json({ active: false, startDate: '', endDate: '', autoActivate: false, breakHistory: [], popupTitle: '', popupBody: '', popupImageUrl: '' })
     }
 
     return NextResponse.json({
-        active:    doc.active    ?? false,
-        startDate: doc.startDate ?? '',
-        endDate:   doc.endDate   ?? '',
-        updatedAt: doc.updatedAt ?? null,
+        active:       doc.active       ?? false,
+        startDate:    doc.startDate    ?? '',
+        endDate:      doc.endDate      ?? '',
+        updatedAt:    doc.updatedAt    ?? null,
+        autoActivate: doc.autoActivate ?? false,
+        breakHistory: doc.breakHistory ?? [],
+        popupTitle:   doc.popupTitle   ?? '',
+        popupBody:    doc.popupBody    ?? '',
+        popupImageUrl: doc.popupImageUrl ?? '',
     })
 }
 
 // PUT /api/admin/recruitment-break
 // Saves recruitment break settings. J4 only.
-// Body: { active: boolean, startDate: string, endDate: string }
+// Body: { active: boolean, startDate: string, endDate: string, autoActivate?: boolean, popupTitle?: string, popupBody?: string, popupImageUrl?: string }
 export async function PUT(req: NextRequest) {
     const me = await client.fetchMe().catch(() => null)
     if (!me || !client.hasRoles(me, PERMISSIONS.departments.j4)) {
         return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
 
-    let body: { active: boolean; startDate: string; endDate: string }
+    let body: {
+        active: boolean
+        startDate: string
+        endDate: string
+        autoActivate?: boolean
+        popupTitle?: string
+        popupBody?: string
+        popupImageUrl?: string
+    }
     try {
         body = await req.json()
     } catch {
         return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
     }
 
-    const { active, startDate, endDate } = body
+    const { active, startDate, endDate, autoActivate, popupTitle, popupBody, popupImageUrl } = body
 
     if (typeof active !== 'boolean') {
         return NextResponse.json({ error: 'active must be a boolean' }, { status: 400 })
@@ -65,10 +78,14 @@ export async function PUT(req: NextRequest) {
         {
             $set: {
                 active,
-                startDate: startDate ?? '',
-                endDate:   endDate   ?? '',
-                updatedAt: now,
-                updatedBy: me.id,
+                startDate:    startDate    ?? '',
+                endDate:      endDate      ?? '',
+                updatedAt:    now,
+                updatedBy:    me.id,
+                autoActivate: autoActivate ?? false,
+                popupTitle:   popupTitle   ?? '',
+                popupBody:    popupBody    ?? '',
+                popupImageUrl: popupImageUrl ?? '',
             },
         },
         { upsert: true },
