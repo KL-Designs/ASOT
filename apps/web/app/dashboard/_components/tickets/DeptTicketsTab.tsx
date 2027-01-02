@@ -3,7 +3,7 @@
 import React, { useState, useCallback, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { CircularProgress } from '@mui/material'
-import { Refresh, SwapHoriz } from '@mui/icons-material'
+import { Refresh, SwapHoriz, KeyboardArrowDown, KeyboardArrowUp } from '@mui/icons-material'
 
 type TicketItem = CommunityTicket & { _id: string }
 
@@ -33,6 +33,7 @@ const DEPT_LABELS: Record<string, string> = { j1:'J1', j2:'J2', j3:'J3', j4:'J4'
 const DEPTS = Object.keys(DEPT_LABELS)
 const ALL_STATUSES = Object.keys(STATUS_META)
 const ACTIVE_STATUSES = ['open', 'in_review', 'implementing']
+const DEPT_CAT_COLLAPSE_KEY = 'dept_tickets_collapsed_v1'
 
 const selectSx: React.CSSProperties = {
     background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.1)',
@@ -61,6 +62,19 @@ export default function DeptTicketsTab({ department, canManage, isJ4 = false, re
     const [transferTarget, setTransferTarget] = useState('')
     const [transferNote, setTransferNote]   = useState('')
     const [transferring, setTransferring]   = useState(false)
+    // Per-category collapse state, persisted to localStorage
+    const [collapsedCats, setCollapsedCats] = useState<Record<string, boolean>>(() => {
+        if (typeof window === 'undefined') return {}
+        try { return JSON.parse(localStorage.getItem(DEPT_CAT_COLLAPSE_KEY) ?? '{}') } catch { return {} }
+    })
+
+    function toggleCatCollapsed(cat: string) {
+        setCollapsedCats(prev => {
+            const next = { ...prev, [cat]: !prev[cat] }
+            try { localStorage.setItem(DEPT_CAT_COLLAPSE_KEY, JSON.stringify(next)) } catch { /* ignore */ }
+            return next
+        })
+    }
 
     const load = useCallback(async () => {
         setLoading(true)
@@ -157,7 +171,8 @@ export default function DeptTicketsTab({ department, canManage, isJ4 = false, re
                     </div>
                 ) : filtered.length === 0 ? (
                     <div style={{ padding: 32, textAlign: 'center', color: 'rgba(237,237,237,0.2)', fontSize: '0.75rem' }}>No tickets found</div>
-                ) : (
+                ) : categoryFilter !== 'all' ? (
+                    /* Single-category view: flat active/inactive table (no category grouping needed) */
                     <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                         <thead>
                             <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.07)' }}>
@@ -168,15 +183,76 @@ export default function DeptTicketsTab({ department, canManage, isJ4 = false, re
                             </tr>
                         </thead>
                         <tbody>
-                            {/* Active first */}
                             {active.map(t => <TicketRow key={t._id} t={t} canManage={canManage} isJ4={isJ4} department={department} updatingId={updatingId} transferOpen={transferOpen} transferTarget={transferTarget} transferNote={transferNote} transferring={transferring} onStatusChange={handleStatusChange} onTransferOpen={id => { setTransferOpen(id); setTransferTarget(''); setTransferNote('') }} onTransferClose={() => setTransferOpen(null)} onTransferTargetChange={setTransferTarget} onTransferNoteChange={setTransferNote} onDoTransfer={doTransfer} onView={id => { const rp = returnPath ?? (typeof window !== 'undefined' ? window.location.pathname + window.location.search : ''); router.push(`/tickets/${id}?returnTo=${encodeURIComponent(rp)}` as any) }} />)}
-                            {/* Inactive separator */}
                             {inactive.length > 0 && active.length > 0 && (
                                 <tr><td colSpan={99} style={{ padding: '4px 10px', fontSize: '0.55rem', fontWeight: 700, letterSpacing: '0.14em', color: 'rgba(237,237,237,0.2)', background: 'rgba(255,255,255,0.01)', textTransform: 'uppercase' }}>Closed / Resolved</td></tr>
                             )}
                             {inactive.map(t => <TicketRow key={t._id} t={t} canManage={canManage} isJ4={isJ4} department={department} updatingId={updatingId} transferOpen={transferOpen} transferTarget={transferTarget} transferNote={transferNote} transferring={transferring} onStatusChange={handleStatusChange} onTransferOpen={id => { setTransferOpen(id); setTransferTarget(''); setTransferNote('') }} onTransferClose={() => setTransferOpen(null)} onTransferTargetChange={setTransferTarget} onTransferNoteChange={setTransferNote} onDoTransfer={doTransfer} onView={id => { const rp = returnPath ?? (typeof window !== 'undefined' ? window.location.pathname + window.location.search : ''); router.push(`/tickets/${id}?returnTo=${encodeURIComponent(rp)}` as any) }} />)}
                         </tbody>
                     </table>
+                ) : (
+                    /* All-categories view: collapsible category groups */
+                    <div style={{ display: 'flex', flexDirection: 'column' }}>
+                        {Object.keys(CAT_META).map(cat => {
+                            const catItems = filtered.filter(t => t.category === cat)
+                            if (catItems.length === 0) return null
+                            const catMeta = CAT_META[cat]
+                            const catActive = catItems.filter(t => ACTIVE_STATUSES.includes(t.status) && !t.isDeleted)
+                            const catClosed = catItems.filter(t => !ACTIVE_STATUSES.includes(t.status) || t.isDeleted)
+                            // Search: auto-expand if query matches any ticket in this category
+                            const q = search.trim().toLowerCase()
+                            const hasMatch = q ? catItems.some(t => t.title.toLowerCase().includes(q) || t.authorName.toLowerCase().includes(q)) : false
+                            const isCollapsed = !!(collapsedCats[cat] && !hasMatch)
+                            const rowProps = (t: TicketItem) => ({
+                                t, canManage, isJ4, department, updatingId, transferOpen, transferTarget, transferNote, transferring,
+                                onStatusChange: handleStatusChange,
+                                onTransferOpen: (id: string) => { setTransferOpen(id); setTransferTarget(''); setTransferNote('') },
+                                onTransferClose: () => setTransferOpen(null),
+                                onTransferTargetChange: setTransferTarget,
+                                onTransferNoteChange: setTransferNote,
+                                onDoTransfer: doTransfer,
+                                onView: (id: string) => { const rp = returnPath ?? (typeof window !== 'undefined' ? window.location.pathname + window.location.search : ''); router.push(`/tickets/${id}?returnTo=${encodeURIComponent(rp)}` as any) },
+                            })
+                            return (
+                                <div key={cat} style={{ borderBottom: `1px solid ${catMeta.color}22` }}>
+                                    {/* Category header row */}
+                                    <button
+                                        onClick={() => toggleCatCollapsed(cat)}
+                                        style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', background: 'rgba(255,255,255,0.01)', border: 'none', borderBottom: isCollapsed ? 'none' : `1px solid ${catMeta.color}22`, padding: '6px 12px', cursor: 'pointer', textAlign: 'left' }}
+                                    >
+                                        <div style={{ width: 3, height: 14, background: catMeta.color, flexShrink: 0 }} />
+                                        <span style={{ fontSize: '0.65rem', fontWeight: 800, letterSpacing: '0.14em', color: catMeta.color }}>{catMeta.label.toUpperCase()}</span>
+                                        <span style={{ fontFamily: 'monospace', fontSize: '0.6rem', color: catMeta.color, opacity: 0.5, marginLeft: 6 }}>
+                                            {String(catActive.length).padStart(2, '0')} active
+                                        </span>
+                                        <span style={{ marginLeft: 'auto', color: catMeta.color, opacity: 0.4, display: 'flex', alignItems: 'center' }}>
+                                            {isCollapsed ? <KeyboardArrowDown style={{ fontSize: 16 }} /> : <KeyboardArrowUp style={{ fontSize: 16 }} />}
+                                        </span>
+                                    </button>
+                                    {/* Collapsed: nothing */}
+                                    {!isCollapsed && (
+                                        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                                            <thead>
+                                                <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
+                                                    {['Title', 'Type', 'Status', 'Depts', 'Votes', canManage ? 'Actions' : ''].filter(Boolean).map(h => (
+                                                        <th key={h} style={{ padding: '4px 10px', fontSize: '0.52rem', fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'rgba(237,237,237,0.2)', textAlign: 'left', background: 'rgba(255,255,255,0.01)', whiteSpace: 'nowrap' }}>{h}</th>
+                                                    ))}
+                                                    <th style={{ padding: '4px 10px', background: 'rgba(255,255,255,0.01)' }} />
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {catActive.map(t => <TicketRow key={t._id} {...rowProps(t)} />)}
+                                                {catClosed.length > 0 && catActive.length > 0 && (
+                                                    <tr><td colSpan={99} style={{ padding: '3px 10px', fontSize: '0.52rem', fontWeight: 700, letterSpacing: '0.14em', color: 'rgba(237,237,237,0.18)', background: 'rgba(255,255,255,0.005)', textTransform: 'uppercase' }}>Closed / Resolved</td></tr>
+                                                )}
+                                                {catClosed.map(t => <TicketRow key={t._id} {...rowProps(t)} />)}
+                                            </tbody>
+                                        </table>
+                                    )}
+                                </div>
+                            )
+                        })}
+                    </div>
                 )}
             </div>
         </div>
@@ -242,6 +318,8 @@ function TicketRow({ t, canManage, isJ4, department, updatingId, transferOpen, t
                             value={t.status}
                             onChange={e => onStatusChange(t._id, e.target.value)}
                             disabled={isUpdating}
+                            onFocus={() => document.body.classList.add('suppress-custom-cursor')}
+                            onBlur={() => document.body.classList.remove('suppress-custom-cursor')}
                             style={{ ...{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.1)', color: statusMeta.color, fontSize: '0.6rem', padding: '3px 6px', outline: 'none', cursor: 'pointer', fontFamily: 'inherit', borderRadius: 0, appearance: 'none', WebkitAppearance: 'none', colorScheme: 'dark' } }}
                         >
                             {ALL_STATUSES.map(s => <option key={s} value={s}>{STATUS_META[s].label}</option>)}

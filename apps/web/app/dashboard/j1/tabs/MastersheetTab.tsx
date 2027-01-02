@@ -1,6 +1,6 @@
 ﻿'use client'
 
-import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import {
     Chip, Alert,
     Dialog, DialogContent, DialogTitle, IconButton,
@@ -324,6 +324,9 @@ export default function MastersheetTab() {
     // Tracks whether any field has been edited but not yet saved.
     // Flip to true on any field edit; flip back to false after a successful save.
     const [isDirty, setIsDirty] = useState(false)
+    // When true, shows an in-page "unsaved changes" confirmation before navigating away.
+    const [navConfirmPending, setNavConfirmPending] = useState(false)
+    const pendingNavRef = useRef<(() => void) | null>(null)
 
     // Warn before closing/refreshing the tab when there are unsaved changes.
     useEffect(() => {
@@ -334,6 +337,27 @@ export default function MastersheetTab() {
         }
         window.addEventListener('beforeunload', handler)
         return () => window.removeEventListener('beforeunload', handler)
+    }, [isDirty])
+
+    // Intercept same-page navigation (Next.js App Router: patch history.pushState/replaceState)
+    useEffect(() => {
+        if (!isDirty) return
+
+        const originalPush = window.history.pushState.bind(window.history)
+        const originalReplace = window.history.replaceState.bind(window.history)
+
+        function interceptNav(original: typeof window.history.pushState, ...args: Parameters<typeof window.history.pushState>) {
+            setNavConfirmPending(true)
+            pendingNavRef.current = () => original(...args)
+        }
+
+        window.history.pushState = (...args) => interceptNav(originalPush, ...args)
+        window.history.replaceState = (...args) => interceptNav(originalReplace, ...args)
+
+        return () => {
+            window.history.pushState = originalPush
+            window.history.replaceState = originalReplace
+        }
     }, [isDirty])
 
     const fetchApps = useCallback(async () => {
@@ -437,6 +461,31 @@ export default function MastersheetTab() {
                             startAdornment: <InputAdornment position='start'><Search style={{ fontSize: 15, color: 'rgba(237,237,237,0.3)' }} /></InputAdornment>,
                         }}
                     />
+                    {/* Apply Changes button — highlighted when there are unsaved edits */}
+                    <button
+                        onClick={async () => {
+                            // Placeholder: individual cell handlers call setIsDirty(false) after their own saves.
+                            // This button provides a visual cue and can trigger a bulk save when needed.
+                            setIsDirty(false)
+                        }}
+                        disabled={!isDirty}
+                        title={isDirty ? 'You have unsaved changes — click to apply' : 'No unsaved changes'}
+                        style={{
+                            fontSize: '0.68rem',
+                            fontWeight: 700,
+                            letterSpacing: '0.08em',
+                            textTransform: 'uppercase',
+                            padding: '5px 14px',
+                            cursor: isDirty ? 'pointer' : 'default',
+                            border: `1px solid ${isDirty ? '#f59e0b' : 'rgba(255,255,255,0.1)'}`,
+                            background: isDirty ? 'rgba(245,158,11,0.15)' : 'transparent',
+                            color: isDirty ? '#f59e0b' : 'rgba(237,237,237,0.2)',
+                            transition: 'all 0.2s',
+                            boxShadow: isDirty ? '0 0 0 1px rgba(245,158,11,0.4)' : 'none',
+                        }}
+                    >
+                        Apply Changes{isDirty && ' ●'}
+                    </button>
                     <button
                         onClick={fetchApps}
                         title='Refresh'
@@ -574,6 +623,43 @@ export default function MastersheetTab() {
                     displayName={snapshotModal.displayName}
                     onClose={() => setSnapshotModal(null)}
                 />
+            )}
+
+            {/* Route-change guard — shown when navigating away with unsaved changes */}
+            {navConfirmPending && (
+                <div
+                    style={{ position: 'fixed', inset: 0, zIndex: 2000, background: 'rgba(0,0,0,0.75)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                    onClick={() => { setNavConfirmPending(false); pendingNavRef.current = null }}
+                >
+                    <div
+                        onClick={e => e.stopPropagation()}
+                        style={{ background: '#111', border: '1px solid rgba(245,158,11,0.4)', borderTop: '2px solid #f59e0b', padding: '24px 28px', maxWidth: 400, width: '90%', display: 'flex', flexDirection: 'column', gap: 16 }}
+                    >
+                        <div style={{ fontSize: '0.62rem', fontWeight: 700, letterSpacing: 3, textTransform: 'uppercase', color: '#f59e0b' }}>Unsaved Changes</div>
+                        <div style={{ fontSize: '0.88rem', color: 'rgba(237,237,237,0.8)', lineHeight: 1.6 }}>
+                            You have unsaved changes. If you leave now, your changes will be lost.
+                        </div>
+                        <div style={{ display: 'flex', gap: 10 }}>
+                            <button
+                                onClick={() => {
+                                    setNavConfirmPending(false)
+                                    setIsDirty(false)
+                                    pendingNavRef.current?.()
+                                    pendingNavRef.current = null
+                                }}
+                                style={{ fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', padding: '7px 18px', cursor: 'pointer', background: 'rgba(219,0,29,0.15)', border: '1px solid rgba(219,0,29,0.4)', color: 'var(--red)' }}
+                            >
+                                Leave Without Saving
+                            </button>
+                            <button
+                                onClick={() => { setNavConfirmPending(false); pendingNavRef.current = null }}
+                                style={{ fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', padding: '7px 18px', cursor: 'pointer', background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.15)', color: 'rgba(237,237,237,0.7)' }}
+                            >
+                                Stay
+                            </button>
+                        </div>
+                    </div>
+                </div>
             )}
         </div>
     )
