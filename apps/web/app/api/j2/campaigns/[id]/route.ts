@@ -52,9 +52,10 @@ export async function PATCH(req: Request, { params }: Params) {
             wizardComplete: boolean
             decisions: J2WizardDecision[]
             orbatUnits: J2OrbatUnit[]
+            prepChecklists: J2MissionPrepChecklist[]
         }>
 
-        const allowed = ['title', 'codename', 'status', 'branches', 'wizardStage', 'wizardComplete', 'decisions', 'orbatUnits'] as const
+        const allowed = ['title', 'codename', 'status', 'branches', 'wizardStage', 'wizardComplete', 'decisions', 'orbatUnits', 'prepChecklists'] as const
         const update: Partial<J2Campaign> = { updatedAt: new Date() }
         for (const key of allowed) {
             if (key in body) {

@@ -102,6 +102,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
         schedule: caps['schedule.view'],
         attendance: caps['attendance.view'],
         aar: caps['aar.view'] && aarOpen(attendance.stage),
+        battlemap: caps['schedule.view'] && !!operation.campaignId,
     }
 
     const shared: ThemePageProps = {

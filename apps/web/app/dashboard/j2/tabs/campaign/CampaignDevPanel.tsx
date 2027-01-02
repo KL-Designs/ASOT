@@ -1,10 +1,13 @@
-'use client'
+﻿'use client'
 
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { CircularProgress } from '@mui/material'
 import { ArrowBack, Add, ExpandMore, ExpandLess } from '@mui/icons-material'
+import ChecklistPanel from './ChecklistPanel'
+import IntelPanel from './IntelPanel'
+import OrbatChart from './OrbatChart'
 
-// ── Constants ─────────────────────────────────────────────────────────────────
+// â”€â”€ Constants â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 const STAGE_NAMES: Record<number, string> = {
     1: 'Campaign Concept',
@@ -19,22 +22,6 @@ const STAGE_NAMES: Record<number, string> = {
     10: 'Mission Production Plan',
 }
 
-const UNIT_TYPE_ICONS: Record<J2OrbatUnit['unitType'], string> = {
-    hq: 'HQ',
-    platoon: 'PLT',
-    section: 'SEC',
-    fireteam: 'FT',
-    element: 'ELM',
-    vehicle: 'VEH',
-    individual: 'IND',
-}
-
-const FACTION_COLORS: Record<J2OrbatUnit['faction'], string> = {
-    friendly: 'rgba(60,160,255,0.85)',
-    enemy: 'rgba(219,0,29,0.85)',
-    neutral: 'rgba(180,180,180,0.7)',
-}
-
 const STATUS_COLORS: Record<J2Campaign['status'], string> = {
     planning: 'rgba(219,160,0,0.9)',
     active: 'rgba(0,200,80,0.9)',
@@ -42,22 +29,13 @@ const STATUS_COLORS: Record<J2Campaign['status'], string> = {
     archived: 'rgba(180,180,180,0.5)',
 }
 
-// ── Helpers ───────────────────────────────────────────────────────────────────
+// â”€â”€ Helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 function formatDate(iso: string | Date) {
     return new Date(iso).toLocaleDateString('en-AU', { day: '2-digit', month: 'short', year: 'numeric' })
 }
 
-function subtreeHeadcount(units: J2OrbatUnit[], rootId: string | null): number {
-    const children = units.filter(u => u.parentId === rootId)
-    if (children.length === 0) {
-        const self = units.find(u => u.id === rootId)
-        return self?.headcount ?? 0
-    }
-    return children.reduce((sum, c) => sum + subtreeHeadcount(units, c.id), 0)
-}
-
-// ── Styles ─────────────────────────────────────────────────────────────────────
+// â”€â”€ Styles â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 const lbl: React.CSSProperties = {
     fontSize: '0.58rem', fontWeight: 700, letterSpacing: '0.18em',
@@ -75,7 +53,7 @@ const inputStyle: React.CSSProperties = {
     boxSizing: 'border-box',
 }
 
-// ── Types ─────────────────────────────────────────────────────────────────────
+// â”€â”€ Types â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 interface CampaignWithId extends Omit<J2Campaign, '_id'> {
     _id: string
@@ -89,16 +67,16 @@ interface WizardMsg {
     createdAt: string
 }
 
-// ── Props ─────────────────────────────────────────────────────────────────────
+// â”€â”€ Props â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 interface Props {
     userId: string
     isLead: boolean
 }
 
-// ── Main Component ─────────────────────────────────────────────────────────────
+// â”€â”€ Main Component â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
-export default function CampaignDevPanel({ isLead }: Props) {
+export default function CampaignDevPanel({ userId, isLead }: Props) {
     const [campaigns, setCampaigns] = useState<CampaignWithId[]>([])
     const [loading, setLoading] = useState(true)
     const [selected, setSelected] = useState<CampaignWithId | null>(null)
@@ -126,6 +104,7 @@ export default function CampaignDevPanel({ isLead }: Props) {
             <CampaignDetail
                 campaign={selected}
                 isLead={isLead}
+                userId={userId}
                 onBack={() => setSelected(null)}
                 onUpdated={handleCampaignUpdated}
             />
@@ -145,7 +124,7 @@ export default function CampaignDevPanel({ isLead }: Props) {
     )
 }
 
-// ── Campaign List ──────────────────────────────────────────────────────────────
+// â”€â”€ Campaign List â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 interface CampaignListProps {
     campaigns: CampaignWithId[]
@@ -220,7 +199,7 @@ function CampaignList({ campaigns, loading, onSelect, onCreated }: CampaignListP
                             autoFocus
                             value={newTitle}
                             onChange={e => setNewTitle(e.target.value)}
-                            placeholder='Campaign title…'
+                            placeholder='Campaign titleâ€¦'
                             style={inputStyle}
                             onKeyDown={e => { if (e.key === 'Enter') handleCreate() }}
                         />
@@ -230,7 +209,7 @@ function CampaignList({ campaigns, loading, onSelect, onCreated }: CampaignListP
                         <input
                             value={newCodename}
                             onChange={e => setNewCodename(e.target.value)}
-                            placeholder='e.g. IRON WOLF…'
+                            placeholder='e.g. IRON WOLFâ€¦'
                             style={inputStyle}
                         />
                     </div>
@@ -251,7 +230,7 @@ function CampaignList({ campaigns, loading, onSelect, onCreated }: CampaignListP
                     <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
                         <button onClick={() => { setShowForm(false); setCreateError('') }} style={{ padding: '6px 14px', fontSize: '0.68rem', fontWeight: 700, background: 'none', border: '1px solid rgba(255,255,255,0.1)', color: 'rgba(237,237,237,0.4)', cursor: 'pointer' }}>CANCEL</button>
                         <button onClick={handleCreate} disabled={creating} style={{ padding: '6px 14px', fontSize: '0.68rem', fontWeight: 700, background: 'rgba(219,0,29,0.18)', border: '1px solid rgba(219,0,29,0.45)', color: 'rgba(237,237,237,0.85)', cursor: creating ? 'default' : 'pointer', opacity: creating ? 0.6 : 1 }}>
-                            {creating ? 'CREATING…' : 'CREATE'}
+                            {creating ? 'CREATINGâ€¦' : 'CREATE'}
                         </button>
                     </div>
                 </div>
@@ -310,7 +289,7 @@ function CampaignList({ campaigns, loading, onSelect, onCreated }: CampaignListP
                                 </span>
                             </div>
                             <div style={{ fontSize: '0.62rem', color: 'rgba(237,237,237,0.25)' }}>
-                                Created {formatDate(c.createdAt)} · by {c.createdByName}
+                                Created {formatDate(c.createdAt)} Â· by {c.createdByName}
                             </div>
                         </button>
                     ))}
@@ -320,17 +299,18 @@ function CampaignList({ campaigns, loading, onSelect, onCreated }: CampaignListP
     )
 }
 
-// ── Campaign Detail ────────────────────────────────────────────────────────────
+// â”€â”€ Campaign Detail â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 interface CampaignDetailProps {
     campaign: CampaignWithId
     isLead: boolean
+    userId: string
     onBack: () => void
     onUpdated: (c: CampaignWithId) => void
 }
 
-function CampaignDetail({ campaign, isLead, onBack, onUpdated }: CampaignDetailProps) {
-    const [activeDetailTab, setActiveDetailTab] = useState<'wizard' | 'orbat'>('wizard')
+function CampaignDetail({ campaign, isLead, userId, onBack, onUpdated }: CampaignDetailProps) {
+    const [activeDetailTab, setActiveDetailTab] = useState<'wizard' | 'orbat' | 'intel' | 'checklist'>('wizard')
 
     async function refreshCampaign() {
         try {
@@ -385,6 +365,8 @@ function CampaignDetail({ campaign, isLead, onBack, onUpdated }: CampaignDetailP
             <div style={{ display: 'flex', borderBottom: '1px solid rgba(255,255,255,0.06)', paddingLeft: 12, flexShrink: 0 }}>
                 <button style={tabSx(activeDetailTab === 'wizard')} onClick={() => setActiveDetailTab('wizard')}>AI Wizard</button>
                 <button style={tabSx(activeDetailTab === 'orbat')} onClick={() => setActiveDetailTab('orbat')}>ORBAT Editor</button>
+                <button style={tabSx(activeDetailTab === 'intel')} onClick={() => setActiveDetailTab('intel')}>Intel</button>
+                <button style={tabSx(activeDetailTab === 'checklist')} onClick={() => setActiveDetailTab('checklist')}>Checklist</button>
             </div>
 
             {/* Content */}
@@ -393,14 +375,25 @@ function CampaignDetail({ campaign, isLead, onBack, onUpdated }: CampaignDetailP
                     <WizardView campaign={campaign} isLead={isLead} onUpdated={onUpdated} onRefresh={refreshCampaign} />
                 )}
                 {activeDetailTab === 'orbat' && (
-                    <OrbatEditor campaign={campaign} isLead={isLead} onUpdated={onUpdated} />
+                    <OrbatChart
+                        units={campaign.orbatUnits}
+                        campaignId={String(campaign._id)}
+                        isLead={isLead}
+                        onSaved={(units) => onUpdated({ ...campaign, orbatUnits: units })}
+                    />
+                )}
+                {activeDetailTab === 'intel' && (
+                    <IntelPanel campaign={campaign} isLead={isLead} />
+                )}
+                {activeDetailTab === 'checklist' && (
+                    <ChecklistPanel campaign={campaign} isLead={isLead} meId={userId} meName={userId} onUpdated={onUpdated} />
                 )}
             </div>
         </div>
     )
 }
 
-// ── Wizard View ────────────────────────────────────────────────────────────────
+// â”€â”€ Wizard View â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 interface WizardViewProps {
     campaign: CampaignWithId
@@ -526,13 +519,13 @@ function WizardView({ campaign, onUpdated, onRefresh }: WizardViewProps) {
                 {completionBanner && (
                     <div style={{ padding: '10px 16px', background: 'rgba(0,200,80,0.08)', borderBottom: '1px solid rgba(0,200,80,0.25)', display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
                         <span style={{ flex: 1, fontSize: '0.78rem', color: 'rgba(0,200,80,0.9)', fontWeight: 600 }}>
-                            Stage {completionBanner.stage} complete — {completionBanner.stageName}
+                            Stage {completionBanner.stage} complete â€” {completionBanner.stageName}
                         </span>
                         <button
                             onClick={() => { setCompletionBanner(null) }}
                             style={{ padding: '4px 12px', fontSize: '0.65rem', fontWeight: 700, background: 'rgba(0,200,80,0.15)', border: '1px solid rgba(0,200,80,0.4)', color: 'rgba(0,200,80,0.9)', cursor: 'pointer' }}
                         >
-                            Next Stage →
+                            Next Stage â†’
                         </button>
                     </div>
                 )}
@@ -577,7 +570,7 @@ function WizardView({ campaign, onUpdated, onRefresh }: WizardViewProps) {
                     {sending && (
                         <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
                             <div style={{ padding: '10px 14px', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', fontSize: '0.78rem', color: 'rgba(237,237,237,0.4)', fontStyle: 'italic' }}>
-                                Thinking…
+                                Thinkingâ€¦
                             </div>
                         </div>
                     )}
@@ -590,7 +583,7 @@ function WizardView({ campaign, onUpdated, onRefresh }: WizardViewProps) {
                         <textarea
                             value={input}
                             onChange={e => setInput(e.target.value)}
-                            placeholder='Type your response…'
+                            placeholder='Type your responseâ€¦'
                             rows={3}
                             style={{ ...inputStyle, resize: 'vertical', fontFamily: 'inherit', lineHeight: 1.5 }}
                             onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage() } }}
@@ -609,7 +602,7 @@ function WizardView({ campaign, onUpdated, onRefresh }: WizardViewProps) {
                                 disabled={!input.trim() || sending}
                                 style={{ padding: '6px 16px', fontSize: '0.68rem', fontWeight: 700, background: 'rgba(219,0,29,0.18)', border: '1px solid rgba(219,0,29,0.45)', color: 'rgba(237,237,237,0.85)', cursor: !input.trim() || sending ? 'default' : 'pointer', opacity: !input.trim() || sending ? 0.5 : 1 }}
                             >
-                                {sending ? 'Sending…' : 'Send'}
+                                {sending ? 'Sendingâ€¦' : 'Send'}
                             </button>
                         </div>
                     </div>
@@ -632,7 +625,7 @@ function WizardView({ campaign, onUpdated, onRefresh }: WizardViewProps) {
                                 onClick={() => isComplete && setExpandedDecision(expanded ? null : s)}
                             >
                                 <span style={{ fontSize: '0.88rem', color: isComplete ? 'rgba(0,200,80,0.8)' : isCurrent ? 'rgba(219,0,29,0.7)' : 'rgba(237,237,237,0.2)' }}>
-                                    {isComplete ? '✓' : isCurrent ? '◉' : '○'}
+                                    {isComplete ? 'âœ“' : isCurrent ? 'â—‰' : 'â—‹'}
                                 </span>
                                 <span style={{ flex: 1, fontSize: '0.75rem', fontWeight: isCurrent ? 700 : 400, color: isComplete ? 'rgba(237,237,237,0.7)' : isCurrent ? 'rgba(237,237,237,0.85)' : 'rgba(237,237,237,0.3)' }}>
                                     {s}. {STAGE_NAMES[s]}
@@ -679,300 +672,3 @@ function WizardView({ campaign, onUpdated, onRefresh }: WizardViewProps) {
     )
 }
 
-// ── ORBAT Editor ───────────────────────────────────────────────────────────────
-
-interface OrbatEditorProps {
-    campaign: CampaignWithId
-    isLead: boolean
-    onUpdated: (c: CampaignWithId) => void
-}
-
-function OrbatEditor({ campaign, onUpdated }: OrbatEditorProps) {
-    const [units, setUnits] = useState<J2OrbatUnit[]>(campaign.orbatUnits ?? [])
-    const [staffView, setStaffView] = useState(true)
-    const [selectedUnit, setSelectedUnit] = useState<J2OrbatUnit | null>(null)
-    const [saving, setSaving] = useState(false)
-    const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null)
-
-    const visibleUnits = staffView ? units : units.filter(u => !u.staffOnly)
-
-    function addUnit(parentId: string | null) {
-        const newUnit: J2OrbatUnit = {
-            id: crypto.randomUUID(),
-            parentId,
-            name: 'New Unit',
-            unitType: 'element',
-            faction: 'friendly',
-            isPlayerUnit: true,
-            staffOnly: false,
-        }
-        setUnits(prev => [...prev, newUnit])
-        setSelectedUnit(newUnit)
-    }
-
-    function updateUnit(updated: J2OrbatUnit) {
-        setUnits(prev => prev.map(u => u.id === updated.id ? updated : u))
-        setSelectedUnit(updated)
-    }
-
-    function deleteUnit(id: string) {
-        // Also delete all descendants
-        const toDelete = new Set<string>([id])
-        let changed = true
-        while (changed) {
-            changed = false
-            for (const u of units) {
-                if (u.parentId && toDelete.has(u.parentId) && !toDelete.has(u.id)) {
-                    toDelete.add(u.id)
-                    changed = true
-                }
-            }
-        }
-        setUnits(prev => prev.filter(u => !toDelete.has(u.id)))
-        if (selectedUnit && toDelete.has(selectedUnit.id)) setSelectedUnit(null)
-        setDeleteConfirm(null)
-    }
-
-    async function saveOrbat() {
-        setSaving(true)
-        try {
-            const res = await fetch(`/api/j2/campaigns/${campaign._id}`, {
-                method: 'PATCH',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ orbatUnits: units }),
-            })
-            if (res.ok) {
-                onUpdated({ ...campaign, orbatUnits: units })
-            }
-        } catch { /* silently fail */ } finally {
-            setSaving(false)
-        }
-    }
-
-    return (
-        <div style={{ display: 'flex', height: '100%' }}>
-            {/* Tree */}
-            <div style={{ flex: '0 0 55%', borderRight: '1px solid rgba(255,255,255,0.06)', display: 'flex', flexDirection: 'column' }}>
-                {/* Toolbar */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', borderBottom: '1px solid rgba(255,255,255,0.06)', flexShrink: 0, flexWrap: 'wrap' }}>
-                    <div style={{ display: 'flex', gap: 4 }}>
-                        {(['Staff View', 'Player View'] as const).map((v, i) => {
-                            const isActive = i === 0 ? staffView : !staffView
-                            return (
-                                <button key={v} onClick={() => setStaffView(i === 0)}
-                                    style={{ padding: '4px 10px', fontSize: '0.62rem', fontWeight: 700, cursor: 'pointer', background: isActive ? 'rgba(219,0,29,0.12)' : 'rgba(255,255,255,0.03)', border: `1px solid ${isActive ? 'rgba(219,0,29,0.4)' : 'rgba(255,255,255,0.08)'}`, color: isActive ? 'rgba(219,0,29,0.85)' : 'rgba(237,237,237,0.35)' }}>
-                                    {v}
-                                </button>
-                            )
-                        })}
-                    </div>
-                    <button type='button' onClick={() => addUnit(null)}
-                        style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '4px 10px', fontSize: '0.62rem', fontWeight: 700, background: 'rgba(219,0,29,0.1)', border: '1px solid rgba(219,0,29,0.3)', color: 'rgba(219,0,29,0.75)', cursor: 'pointer' }}>
-                        <Add sx={{ fontSize: 12 }} /> Add Root Unit
-                    </button>
-                    <button type='button' onClick={saveOrbat} disabled={saving}
-                        style={{ marginLeft: 'auto', padding: '4px 12px', fontSize: '0.62rem', fontWeight: 700, background: 'rgba(0,200,80,0.1)', border: '1px solid rgba(0,200,80,0.35)', color: 'rgba(0,200,80,0.8)', cursor: saving ? 'default' : 'pointer', opacity: saving ? 0.6 : 1 }}>
-                        {saving ? 'Saving…' : 'Save ORBAT'}
-                    </button>
-                </div>
-
-                {/* Tree list */}
-                <div style={{ flex: 1, overflowY: 'auto', padding: '8px 12px' }}>
-                    {visibleUnits.filter(u => u.parentId === null).length === 0 ? (
-                        <div style={{ padding: '20px 0', textAlign: 'center', fontSize: '0.75rem', color: 'rgba(237,237,237,0.2)', fontStyle: 'italic' }}>
-                            No units yet. Add a root unit to begin.
-                        </div>
-                    ) : (
-                        visibleUnits.filter(u => u.parentId === null).map(u => (
-                            <OrbatUnitNode
-                                key={u.id}
-                                unit={u}
-                                allUnits={visibleUnits}
-                                depth={0}
-                                staffView={staffView}
-                                selected={selectedUnit?.id === u.id}
-                                onSelect={setSelectedUnit}
-                                onAdd={addUnit}
-                                onDelete={id => setDeleteConfirm(id)}
-                            />
-                        ))
-                    )}
-                </div>
-            </div>
-
-            {/* Edit panel */}
-            <div style={{ flex: '0 0 45%', overflowY: 'auto', padding: '14px 16px' }}>
-                {selectedUnit ? (
-                    <UnitEditPanel unit={selectedUnit} onUpdate={updateUnit} />
-                ) : (
-                    <div style={{ padding: '24px 0', textAlign: 'center', fontSize: '0.75rem', color: 'rgba(237,237,237,0.2)', fontStyle: 'italic' }}>
-                        Select a unit to edit it.
-                    </div>
-                )}
-            </div>
-
-            {deleteConfirm && (
-                <div style={{ position: 'fixed', inset: 0, zIndex: 2000, background: 'rgba(0,0,0,0.75)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <div style={{ background: '#0f0f10', border: '1px solid rgba(219,0,29,0.3)', borderTop: '2px solid rgba(219,0,29,0.7)', padding: '22px 26px', maxWidth: 360, width: '90%', display: 'flex', flexDirection: 'column', gap: 12 }}>
-                        <div style={{ fontSize: '0.88rem', fontWeight: 700, color: 'rgba(237,237,237,0.9)' }}>Delete Unit?</div>
-                        <div style={{ fontSize: '0.78rem', color: 'rgba(237,237,237,0.5)' }}>This will also delete all child units.</div>
-                        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-                            <button onClick={() => setDeleteConfirm(null)} style={{ padding: '7px 14px', fontSize: '0.7rem', fontWeight: 700, background: 'none', border: '1px solid rgba(255,255,255,0.1)', color: 'rgba(237,237,237,0.4)', cursor: 'pointer' }}>CANCEL</button>
-                            <button onClick={() => deleteUnit(deleteConfirm)} style={{ padding: '7px 14px', fontSize: '0.7rem', fontWeight: 700, background: 'rgba(219,0,29,0.2)', border: '1px solid rgba(219,0,29,0.5)', color: 'rgba(237,237,237,0.85)', cursor: 'pointer' }}>DELETE</button>
-                        </div>
-                    </div>
-                </div>
-            )}
-        </div>
-    )
-}
-
-// ── ORBAT Unit Node ────────────────────────────────────────────────────────────
-
-interface OrbatUnitNodeProps {
-    unit: J2OrbatUnit
-    allUnits: J2OrbatUnit[]
-    depth: number
-    staffView: boolean
-    selected: boolean
-    onSelect: (u: J2OrbatUnit) => void
-    onAdd: (parentId: string) => void
-    onDelete: (id: string) => void
-}
-
-function OrbatUnitNode({ unit, allUnits, depth, staffView, selected, onSelect, onAdd, onDelete }: OrbatUnitNodeProps) {
-    const [expanded, setExpanded] = useState(true)
-    const children = allUnits.filter(u => u.parentId === unit.id)
-    const totalHC = subtreeHeadcount(allUnits, unit.id)
-    const isHidden = !staffView && unit.staffOnly
-
-    return (
-        <div style={{ marginLeft: depth * 16, opacity: isHidden ? 0.3 : 1 }}>
-            <div
-                style={{
-                    display: 'flex', alignItems: 'center', gap: 6, padding: '6px 8px',
-                    background: selected ? 'rgba(219,0,29,0.1)' : 'rgba(255,255,255,0.02)',
-                    border: `1px solid ${selected ? 'rgba(219,0,29,0.3)' : 'rgba(255,255,255,0.05)'}`,
-                    marginBottom: 2, cursor: 'pointer',
-                }}
-                onClick={() => onSelect(unit)}
-            >
-                {children.length > 0 && (
-                    <button onClick={e => { e.stopPropagation(); setExpanded(v => !v) }}
-                        style={{ all: 'unset', display: 'flex', cursor: 'pointer', color: 'rgba(237,237,237,0.3)', flexShrink: 0 }}>
-                        {expanded ? <ExpandLess sx={{ fontSize: 13 }} /> : <ExpandMore sx={{ fontSize: 13 }} />}
-                    </button>
-                )}
-                {children.length === 0 && <span style={{ width: 13, flexShrink: 0 }} />}
-                <span style={{ fontSize: '0.55rem', fontWeight: 700, letterSpacing: '0.08em', padding: '1px 5px', background: `${FACTION_COLORS[unit.faction]}18`, border: `1px solid ${FACTION_COLORS[unit.faction]}44`, color: FACTION_COLORS[unit.faction], flexShrink: 0 }}>
-                    {UNIT_TYPE_ICONS[unit.unitType]}
-                </span>
-                <span style={{ flex: 1, fontSize: '0.78rem', color: 'rgba(237,237,237,0.85)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {unit.name}
-                    {unit.callsign && <span style={{ fontSize: '0.65rem', color: 'rgba(237,237,237,0.4)', marginLeft: 5 }}>({unit.callsign})</span>}
-                </span>
-                {totalHC > 0 && (
-                    <span style={{ fontSize: '0.6rem', color: 'rgba(237,237,237,0.3)', flexShrink: 0 }}>{totalHC} pax</span>
-                )}
-                <button onClick={e => { e.stopPropagation(); onAdd(unit.id) }}
-                    style={{ all: 'unset', display: 'flex', cursor: 'pointer', color: 'rgba(237,237,237,0.25)', flexShrink: 0, padding: '0 2px' }}
-                    title='Add child unit'>
-                    <Add sx={{ fontSize: 13 }} />
-                </button>
-                <button onClick={e => { e.stopPropagation(); onDelete(unit.id) }}
-                    style={{ all: 'unset', display: 'flex', cursor: 'pointer', color: 'rgba(219,0,29,0.4)', flexShrink: 0, padding: '0 2px' }}
-                    title='Delete unit'>
-                    ×
-                </button>
-            </div>
-            {expanded && children.map(child => (
-                <OrbatUnitNode
-                    key={child.id}
-                    unit={child}
-                    allUnits={allUnits}
-                    depth={depth + 1}
-                    staffView={staffView}
-                    selected={false}
-                    onSelect={onSelect}
-                    onAdd={onAdd}
-                    onDelete={onDelete}
-                />
-            ))}
-        </div>
-    )
-}
-
-// ── Unit Edit Panel ────────────────────────────────────────────────────────────
-
-interface UnitEditPanelProps {
-    unit: J2OrbatUnit
-    onUpdate: (u: J2OrbatUnit) => void
-}
-
-function UnitEditPanel({ unit, onUpdate }: UnitEditPanelProps) {
-    function field(key: keyof J2OrbatUnit, lbText: string, type: 'text' | 'number' = 'text') {
-        return (
-            <div style={{ marginBottom: 10 }}>
-                <div style={{ fontSize: '0.6rem', color: 'rgba(237,237,237,0.4)', marginBottom: 3, fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase' }}>{lbText}</div>
-                <input
-                    type={type}
-                    value={(unit[key] as string | number) ?? ''}
-                    onChange={e => onUpdate({ ...unit, [key]: type === 'number' ? (e.target.value ? parseInt(e.target.value, 10) : undefined) : e.target.value })}
-                    style={inputStyle}
-                />
-            </div>
-        )
-    }
-
-    return (
-        <div>
-            <div style={{ ...lbl, marginBottom: 12 }}>Edit Unit</div>
-            {field('name', 'Name')}
-            {field('callsign', 'Callsign')}
-
-            <div style={{ marginBottom: 10 }}>
-                <div style={{ fontSize: '0.6rem', color: 'rgba(237,237,237,0.4)', marginBottom: 3, fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase' }}>Unit Type</div>
-                <select value={unit.unitType} onChange={e => onUpdate({ ...unit, unitType: e.target.value as J2OrbatUnit['unitType'] })}
-                    style={{ ...inputStyle, cursor: 'pointer' }}>
-                    {(['hq', 'platoon', 'section', 'fireteam', 'element', 'vehicle', 'individual'] as const).map(t => (
-                        <option key={t} value={t}>{t.charAt(0).toUpperCase() + t.slice(1)}</option>
-                    ))}
-                </select>
-            </div>
-
-            <div style={{ marginBottom: 10 }}>
-                <div style={{ fontSize: '0.6rem', color: 'rgba(237,237,237,0.4)', marginBottom: 3, fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase' }}>Faction</div>
-                <select value={unit.faction} onChange={e => onUpdate({ ...unit, faction: e.target.value as J2OrbatUnit['faction'] })}
-                    style={{ ...inputStyle, cursor: 'pointer' }}>
-                    <option value='friendly'>Friendly</option>
-                    <option value='enemy'>Enemy</option>
-                    <option value='neutral'>Neutral</option>
-                </select>
-            </div>
-
-            {field('commander', 'Commander')}
-            {field('headcount', 'Headcount', 'number')}
-
-            <div style={{ marginBottom: 10 }}>
-                <div style={{ fontSize: '0.6rem', color: 'rgba(237,237,237,0.4)', marginBottom: 3, fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase' }}>Notes</div>
-                <textarea
-                    value={unit.notes ?? ''}
-                    onChange={e => onUpdate({ ...unit, notes: e.target.value })}
-                    rows={3}
-                    style={{ ...inputStyle, resize: 'vertical', fontFamily: 'inherit' }}
-                />
-            </div>
-
-            <div style={{ display: 'flex', gap: 16, marginTop: 4 }}>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.75rem', color: 'rgba(237,237,237,0.65)', cursor: 'pointer' }}>
-                    <input type='checkbox' checked={unit.isPlayerUnit} onChange={e => onUpdate({ ...unit, isPlayerUnit: e.target.checked })} style={{ accentColor: 'rgba(219,0,29,0.8)' }} />
-                    Player unit
-                </label>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.75rem', color: 'rgba(237,237,237,0.65)', cursor: 'pointer' }}>
-                    <input type='checkbox' checked={unit.staffOnly} onChange={e => onUpdate({ ...unit, staffOnly: e.target.checked })} style={{ accentColor: 'rgba(219,0,29,0.8)' }} />
-                    Staff only (hidden from players)
-                </label>
-            </div>
-        </div>
-    )
-}

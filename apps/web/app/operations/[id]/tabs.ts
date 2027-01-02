@@ -20,14 +20,14 @@
  */
 import type { Route } from 'next'
 
-export type OperationTab = 'orders' | 'map' | 'schedule' | 'attendance' | 'aar'
+export type OperationTab = 'orders' | 'map' | 'schedule' | 'attendance' | 'aar' | 'battlemap'
 
 /**
  * In the order an operation is lived: read the orders, look at the ground, know
  * when it runs, take a position, say how it went. The AAR is last because it is
  * the only one that does not exist yet when the others do.
  */
-export const TABS: readonly OperationTab[] = ['orders', 'map', 'schedule', 'attendance', 'aar']
+export const TABS: readonly OperationTab[] = ['orders', 'map', 'schedule', 'attendance', 'aar', 'battlemap']
 
 export const TAB_LABELS: Record<OperationTab, string> = {
     orders: 'Orders',
@@ -38,6 +38,7 @@ export const TAB_LABELS: Record<OperationTab, string> = {
        widest other tab and would set the strip's height on a narrow window; the
        unit says AAR out loud anyway. */
     aar: 'AAR',
+    battlemap: 'Battle Map',
 }
 
 /**
@@ -106,6 +107,13 @@ export interface TabAccess {
      * See `aarOpen()` in `lib/operations/aar.ts`.
      */
     aar?: boolean
+    /**
+     * J2 department access **and** the operation being linked to a J2 campaign.
+     *
+     * Both conditions resolved server-side in `page.tsx`: a battle map tab on
+     * an operation with no campaign link would open onto an empty panel.
+     */
+    battlemap?: boolean
 }
 
 /**
@@ -129,6 +137,7 @@ export function visibleTabs(access: TabAccess = {}): OperationTab[] {
         if (t === 'schedule') return !!access.schedule
         if (t === 'attendance') return !!access.attendance
         if (t === 'aar') return !!access.aar
+        if (t === 'battlemap') return !!access.battlemap
         if (t === 'map') return access.map !== false
         return true
     })

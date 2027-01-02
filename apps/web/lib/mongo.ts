@@ -226,6 +226,10 @@ const DbInterface = {
     j2Campaigns: db.collection('j2_campaigns') as MongoCollection<J2Campaign>,
     /** AI wizard conversation messages, one doc per message per campaign. */
     j2WizardMessages: db.collection('j2_wizard_messages') as MongoCollection<J2WizardMessage>,
+    /** J2 campaign intel entries — staff truth and player-discoverable intel picture. */
+    j2CampaignIntel: db.collection('j2_campaign_intel') as MongoCollection<J2CampaignIntel>,
+    /** Phase D battle map snapshots — week-by-week game-state snapshots with markers. */
+    j2BattleMapSnapshots: db.collection('j2_battlemap_snapshots') as MongoCollection<J2BattleMapSnapshot>,
 
     // ── J2 Mod Database (rows 344/345) ────────────────────────────────────────
     /** ARMA 3 mods catalogued by J2 — thumbnails, pros/cons, flags, last-used date. */

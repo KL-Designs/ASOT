@@ -12,6 +12,48 @@ interface J2Campaign {
     wizardComplete: boolean
     decisions: J2WizardDecision[]
     orbatUnits: J2OrbatUnit[]
+    prepChecklists?: J2MissionPrepChecklist[]
+}
+
+interface J2BattleMapMarker {
+    id: string
+    label: string
+    markerType: 'friendly' | 'enemy' | 'objective' | 'poi' | 'note'
+    xPct: number
+    yPct: number
+    notes?: string
+}
+
+interface J2BattleMapSnapshot {
+    _id: import('mongodb').ObjectId
+    campaignId: string
+    operationId?: string
+    weekNumber?: number
+    label: string
+    situationNote?: string
+    markers: J2BattleMapMarker[]
+    createdById: string
+    createdByName: string
+    createdAt: Date
+    updatedAt: Date
+}
+
+interface J2PrepCheckItem {
+    id: string
+    label: string
+    checked: boolean
+    checkedById?: string
+    checkedByName?: string
+    checkedAt?: Date
+    notes?: string
+    category: 'planning' | 'technical' | 'coordination' | 'media'
+}
+
+interface J2MissionPrepChecklist {
+    missionLabel: string
+    items: J2PrepCheckItem[]
+    createdAt: Date
+    updatedAt: Date
 }
 
 interface J2WizardDecision {
@@ -30,6 +72,30 @@ interface J2WizardMessage {
     createdAt: Date
 }
 
+interface J2CampaignIntel {
+    _id: import('mongodb').ObjectId
+    campaignId: string
+    entryType: 'unit' | 'location' | 'document' | 'npc' | 'event' | 'other'
+    title: string
+    content: string
+    playerContent?: string
+    classification: 'top_secret' | 'secret' | 'confidential' | 'unclassified'
+    isStaffTruth: boolean
+    confidence: 'confirmed' | 'probable' | 'possible' | 'speculative'
+    status: 'draft' | 'submitted' | 'approved' | 'rejected'
+    aiGenerated: boolean
+    linkedUnitId?: string
+    linkedOperationId?: string
+    tags: string[]
+    submittedById: string
+    submittedByName: string
+    reviewedById?: string
+    reviewedByName?: string
+    reviewNotes?: string
+    createdAt: Date
+    updatedAt: Date
+}
+
 interface J2OrbatUnit {
     id: string              // client-generated UUID
     parentId: string | null // null = root
@@ -42,4 +108,8 @@ interface J2OrbatUnit {
     isPlayerUnit: boolean
     staffOnly: boolean      // true = hidden from player-facing views
     notes?: string
+    echelon?: 'brigade' | 'battalion' | 'company' | 'platoon' | 'section' | 'team' | 'individual'
+    isHQ?: boolean
+    status?: 'agreed' | 'estimate' | 'pending' | 'proposal'
+    inventory?: string
 }
