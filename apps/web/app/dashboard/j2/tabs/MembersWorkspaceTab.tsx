@@ -9,6 +9,7 @@ import {
     ViewList, AccountTree, ExpandMore, ExpandLess,
 } from '@mui/icons-material'
 import dynamic from 'next/dynamic'
+import CampaignDevPanel from './campaign/CampaignDevPanel'
 
 const CollabEditor = dynamic(() => import('@/components/editor/CollabEditor'), { ssr: false })
 
@@ -152,7 +153,7 @@ export default function MembersWorkspaceTab({ userId, isJ4, canManage }: Props) 
     const [members, setMembers] = useState<WorkspaceMember[]>([])
     const [loadingMembers, setLoadingMembers] = useState(true)
     const [activeMember, setActiveMember] = useState<WorkspaceMember | null>(null)
-    const [workspaceTab, setWorkspaceTab] = useState<'operations' | 'files' | 'docs' | 'activity'>('operations')
+    const [workspaceTab, setWorkspaceTab] = useState<'operations' | 'files' | 'docs' | 'activity' | 'campaign'>('operations')
 
     // Workspace data
     const [files, setFiles] = useState<WorkspaceFile[]>([])
@@ -763,6 +764,9 @@ export default function MembersWorkspaceTab({ userId, isJ4, canManage }: Props) 
                 }}>
                     <History sx={{ fontSize: 13, mr: 0.5 }} />Activity
                 </button>
+                <button style={wsTabSx(workspaceTab === 'campaign')} onClick={() => setWorkspaceTab('campaign')}>
+                    Campaign Dev
+                </button>
             </div>
 
             {/* Content */}
@@ -1193,6 +1197,10 @@ export default function MembersWorkspaceTab({ userId, isJ4, canManage }: Props) 
                                 </>
                             )}
                         </div>
+
+                    /* ── Campaign Dev ─────────────────────────────────────── */
+                    ) : workspaceTab === 'campaign' ? (
+                        <CampaignDevPanel userId={userId} isLead={canManage || isJ4} />
 
                     /* ── Documents ───────────────────────────────────────── */
                     ) : (

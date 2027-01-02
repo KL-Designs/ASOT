@@ -221,6 +221,12 @@ const DbInterface = {
     /** Mod issues/observations submitted by J2 after a mission; can be promoted to ModEntry. */
     operationModFeedback: db.collection('operation_mod_feedback') as MongoCollection<OperationModFeedback>,
 
+    // ── J2 Campaign Development Framework ────────────────────────────────────────
+    /** Campaign planning documents created by J2 mission makers. */
+    j2Campaigns: db.collection('j2_campaigns') as MongoCollection<J2Campaign>,
+    /** AI wizard conversation messages, one doc per message per campaign. */
+    j2WizardMessages: db.collection('j2_wizard_messages') as MongoCollection<J2WizardMessage>,
+
     // ── J2 Mod Database (rows 344/345) ────────────────────────────────────────
     /** ARMA 3 mods catalogued by J2 — thumbnails, pros/cons, flags, last-used date. */
     j2Mods: db.collection('j2_mods') as MongoCollection<J2Mod>,

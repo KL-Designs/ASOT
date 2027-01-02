@@ -12,6 +12,7 @@ type AiFeature =
     | 'operations.import'
     | 'operations.summarise'
     | 'operations.highlight'
+    | 'j2.campaign.wizard'
 
 type AiImageQuality = 'standard' | 'hd'
 
