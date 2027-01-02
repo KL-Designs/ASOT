@@ -326,6 +326,71 @@ function DiscordMessagePanel({
     )
 }
 
+// ── Pathway select (inline, one per answer option) ───────────────────────────
+
+function PathwaySelectInline({
+    opt,
+    question,
+    pageIndex,
+    pages,
+    onChange,
+}: {
+    opt: string
+    question: FormQuestion
+    pageIndex: number
+    pages: FormPageSerialized[]
+    onChange: (q: FormQuestion) => void
+}) {
+    const pathways = question.optionPathways ?? {}
+    const currentPage = pages[pageIndex]
+    const questionsOnPage = currentPage?.questions ?? []
+
+    function pathwayValueFor(): string {
+        const val = pathways[opt]
+        if (!val || val === 'next_question') return 'next_question'
+        if (val === 'next_page') return 'next_page'
+        if (typeof val === 'object' && 'questionId' in val) return `q:${val.questionId}`
+        if (typeof val === 'object' && 'pageId' in val) return `p:${val.pageId}`
+        return 'next_question'
+    }
+
+    function handleSelect(raw: string) {
+        let target: FormPathwayTarget
+        if (raw === 'next_question') target = 'next_question'
+        else if (raw === 'next_page') target = 'next_page'
+        else if (raw.startsWith('q:')) target = { questionId: raw.slice(2) }
+        else if (raw.startsWith('p:')) target = { pageId: raw.slice(2) }
+        else target = 'next_question'
+        onChange({ ...question, optionPathways: { ...pathways, [opt]: target } })
+    }
+
+    return (
+        <select
+            style={{ ...inputStyle, width: 160, flexShrink: 0, padding: '5px 8px', fontSize: '0.72rem' }}
+            value={pathwayValueFor()}
+            onChange={e => handleSelect(e.target.value)}
+            title='Goes to…'
+        >
+            <option value='next_question'>→ Next question</option>
+            {questionsOnPage
+                .filter(q => q.id !== question.id && q.type !== 'section_header')
+                .map((q, qi) => (
+                    <option key={q.id} value={`q:${q.id}`}>
+                        → Q: {q.title || `(untitled #${qi + 1})`}
+                    </option>
+                ))}
+            {pages.length > 1 && <option value='next_page'>→ Next page</option>}
+            {pages
+                .filter((_, pi) => pi !== pageIndex)
+                .map((pg) => (
+                    <option key={pg.id} value={`p:${pg.id}`}>
+                        → Page: {pg.title || `Page ${pages.indexOf(pg) + 1}`}
+                    </option>
+                ))}
+        </select>
+    )
+}
+
 // ── Pathway row ──────────────────────────────────────────────────────────────
 // Replaces the old "Show Conditionally" system. Each answer option on a
 // choice-type question can route the respondent to a specific question or page.
@@ -341,13 +406,16 @@ function PathwayRow({
     pages: FormPageSerialized[]
     onChange: (q: FormQuestion) => void
 }) {
-    const isChoiceType = question.type === 'multiple_choice' || question.type === 'checkboxes' || question.type === 'dropdown'
-    if (!isChoiceType) return null
+    // Show for all question types that have (or could have) answer options.
+    // Types with no options at all render nothing meaningful when enabled, but
+    // section_header is the only type where the concept is entirely inapplicable.
+    if (question.type === 'section_header') return null
 
     const pathwayEnabled = !!question.pathwayEnabled
     const pathways = question.optionPathways ?? {}
     const currentPage = pages[pageIndex]
     const questionsOnPage = currentPage?.questions ?? []
+    const opts = question.options ?? []
 
     function setPathwayEnabled(checked: boolean) {
         onChange({ ...question, pathwayEnabled: checked || undefined, optionPathways: checked ? pathways : undefined })
@@ -385,19 +453,22 @@ function PathwayRow({
                 Set Pathway
             </label>
 
-            {pathwayEnabled && (
+            {/* For choice types, the per-option "Goes to:" selects appear inline
+                in the options list (see PathwaySelectInline in QuestionEditor).
+                For other question types with options, show them here. */}
+            {pathwayEnabled && opts.length > 0 && question.type !== 'multiple_choice' && question.type !== 'checkboxes' && question.type !== 'dropdown' && (
                 <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
                     <div style={{ fontSize: '0.62rem', color: 'rgba(237,237,237,0.35)', letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: 2 }}>
                         Goes to per answer
                     </div>
-                    {(question.options ?? []).map(opt => (
-                        <div key={opt} style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                            <span style={{ fontSize: '0.74rem', color: 'rgba(237,237,237,0.65)', minWidth: 100, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 180 }}>
+                    {opts.map(opt => (
+                        <div key={opt} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                            <span style={{ fontSize: '0.74rem', color: 'rgba(237,237,237,0.65)', flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                 {opt || '(empty)'}
                             </span>
-                            <span style={{ fontSize: '0.62rem', color: 'rgba(237,237,237,0.3)' }}>→</span>
+                            <span style={{ fontSize: '0.62rem', color: 'rgba(237,237,237,0.3)', flexShrink: 0 }}>→</span>
                             <select
-                                style={{ ...inputStyle, flex: '1 1 180px', padding: '5px 8px', fontSize: '0.74rem' }}
+                                style={{ ...inputStyle, width: 160, flexShrink: 0, padding: '5px 8px', fontSize: '0.74rem' }}
                                 value={pathwayValueFor(opt)}
                                 onChange={e => handlePathwaySelect(opt, e.target.value)}
                             >
@@ -420,6 +491,12 @@ function PathwayRow({
                             </select>
                         </div>
                     ))}
+                </div>
+            )}
+
+            {pathwayEnabled && opts.length === 0 && (
+                <div style={{ marginTop: 6, fontSize: '0.68rem', color: 'rgba(237,237,237,0.3)', fontStyle: 'italic' }}>
+                    Add answer options above to configure pathways.
                 </div>
             )}
         </div>
@@ -527,7 +604,9 @@ function QuestionEditor({
             {/* Options for choice types */}
             {isChoiceType && (
                 <div style={{ marginBottom: 10 }}>
-                    <div style={sectionLabel}>Options</div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+                        <div style={sectionLabel}>Options</div>
+                    </div>
 
                     {/* Preset buttons */}
                     <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginBottom: 8 }}>
@@ -552,6 +631,15 @@ function QuestionEditor({
                                     onChange={e => setOption(i, e.target.value)}
                                     placeholder={`Option ${i + 1}`}
                                 />
+                                {question.pathwayEnabled && (
+                                    <PathwaySelectInline
+                                        opt={opt}
+                                        question={question}
+                                        pageIndex={pageIndex}
+                                        pages={pages}
+                                        onChange={onChange}
+                                    />
+                                )}
                                 <button
                                     onClick={() => removeOption(i)}
                                     disabled={(question.options?.length ?? 0) <= 1}

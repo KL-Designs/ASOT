@@ -35,6 +35,7 @@ const CAT_META: Record<string, { label: string; color: string; borderColor: stri
 }
 
 const CAT_COLLAPSED_KEY = 'j4_community_tickets_collapsed_v1'
+const CAT_TOP_COLLAPSED_KEY = 'community_tickets_collapsed_v1'
 
 const DEPT_LABELS: Record<string, string> = { j1:'J1', j2:'J2', j3:'J3', j4:'J4', j5:'J5', j6:'J6', j7:'J7' }
 const ALL_STATUSES = Object.keys(STATUS_META)
@@ -63,6 +64,11 @@ export default function CommunityTicketsTab() {
         if (typeof window === 'undefined') return {}
         try { return JSON.parse(localStorage.getItem(CAT_COLLAPSED_KEY) ?? '{}') } catch { return {} }
     })
+    // Per-category top-level collapse (collapses entire category block), persisted to localStorage
+    const [topCollapsedCats, setTopCollapsedCats] = useState<Record<string, boolean>>(() => {
+        if (typeof window === 'undefined') return {}
+        try { return JSON.parse(localStorage.getItem(CAT_TOP_COLLAPSED_KEY) ?? '{}') } catch { return {} }
+    })
     const [view, setView] = useState<'category' | 'table'>('category')
     const [transferOpen, setTransferOpen] = useState<string | null>(null)
     const [transferTarget, setTransferTarget] = useState('')
@@ -77,6 +83,14 @@ export default function CommunityTicketsTab() {
         setCollapsedCats(prev => {
             const next = { ...prev, [cat]: !prev[cat] }
             try { localStorage.setItem(CAT_COLLAPSED_KEY, JSON.stringify(next)) } catch { /* ignore */ }
+            return next
+        })
+    }
+
+    function toggleTopCatCollapsed(cat: string) {
+        setTopCollapsedCats(prev => {
+            const next = { ...prev, [cat]: !prev[cat] }
+            try { localStorage.setItem(CAT_TOP_COLLAPSED_KEY, JSON.stringify(next)) } catch { /* ignore */ }
             return next
         })
     }
@@ -244,40 +258,53 @@ export default function CommunityTicketsTab() {
                         const searchMatchesClosed = q ? closed.some(t => t.title.toLowerCase().includes(q) || t.authorName.toLowerCase().includes(q)) : false
                         const closedIsCollapsed = !!(collapsedCats[cat] ?? true) && !searchMatchesClosed
 
+                        const topIsCollapsed = !!topCollapsedCats[cat]
+
                         return (
                             <div key={cat}>
-                                {/* Category header */}
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10, paddingBottom: 8, borderBottom: `1px solid ${catMeta.borderColor}` }}>
+                                {/* Category header — clicking chevron toggles entire category */}
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: topIsCollapsed ? 0 : 10, paddingBottom: 8, borderBottom: `1px solid ${catMeta.borderColor}` }}>
                                     <div style={{ width: 3, height: 16, background: catMeta.color, flexShrink: 0 }} />
                                     <span style={{ fontSize: '0.72rem', fontWeight: 800, letterSpacing: '0.16em', color: catMeta.color }}>{catMeta.label.toUpperCase()}</span>
-                                    <span style={{ fontFamily: 'monospace', fontSize: '0.65rem', fontWeight: 700, color: catMeta.color, marginLeft: 'auto' }}>
+                                    <span style={{ fontFamily: 'monospace', fontSize: '0.65rem', fontWeight: 700, color: catMeta.color }}>
                                         {String(active.length).padStart(2, '0')} active
                                     </span>
+                                    <button
+                                        onClick={() => toggleTopCatCollapsed(cat)}
+                                        title={topIsCollapsed ? 'Expand category' : 'Collapse category'}
+                                        style={{ marginLeft: 'auto', background: 'transparent', border: 'none', padding: '2px 4px', cursor: 'pointer', color: catMeta.color, display: 'flex', alignItems: 'center', opacity: 0.7 }}
+                                    >
+                                        {topIsCollapsed ? <KeyboardArrowDown style={{ fontSize: 16 }} /> : <KeyboardArrowUp style={{ fontSize: 16 }} />}
+                                    </button>
                                 </div>
 
-                                {/* Active cards */}
-                                {active.length > 0 ? (
-                                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 6, marginBottom: 8 }}>
-                                        {active.map(t => <TicketCard key={t._id} t={t} catMeta={catMeta} onStatusChange={handleStatusChange} onDelete={handleDelete} onRestore={handleRestore} onView={id => router.push(`/tickets/${id}?returnTo=${encodeURIComponent('/dashboard/j4?tab=3')}` as any)} isUpdating={updatingId === t._id} />)}
-                                    </div>
-                                ) : (
-                                    <div style={{ fontSize: '0.72rem', color: 'rgba(237,237,237,0.2)', padding: '12px 0', fontStyle: 'italic' }}>No active tickets.</div>
-                                )}
+                                {!topIsCollapsed && (
+                                    <>
+                                        {/* Active cards */}
+                                        {active.length > 0 ? (
+                                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 6, marginBottom: 8 }}>
+                                                {active.map(t => <TicketCard key={t._id} t={t} catMeta={catMeta} onStatusChange={handleStatusChange} onDelete={handleDelete} onRestore={handleRestore} onView={id => router.push(`/tickets/${id}?returnTo=${encodeURIComponent('/dashboard/j4?tab=3')}` as any)} isUpdating={updatingId === t._id} />)}
+                                            </div>
+                                        ) : (
+                                            <div style={{ fontSize: '0.72rem', color: 'rgba(237,237,237,0.2)', padding: '12px 0', fontStyle: 'italic' }}>No active tickets.</div>
+                                        )}
 
-                                {/* Closed (collapsible per category, default collapsed; auto-expands on search match) */}
-                                {closed.length > 0 && (
-                                    <div>
-                                        <button onClick={() => toggleCatCollapsed(cat)} style={{ display: 'flex', alignItems: 'center', gap: 6, background: 'transparent', border: 'none', borderTop: `1px solid ${catMeta.borderColor}55`, padding: '6px 0', cursor: 'pointer', color: 'rgba(237,237,237,0.25)', fontSize: '0.62rem', fontWeight: 700, letterSpacing: '0.12em', width: '100%' }}>
-                                            {closedIsCollapsed ? <KeyboardArrowDown style={{ fontSize: 14 }} /> : <KeyboardArrowUp style={{ fontSize: 14 }} />}
-                                            CLOSED / RESOLVED
-                                            <span style={{ fontFamily: 'monospace' }}>[{String(closed.length).padStart(2, '0')}]</span>
-                                        </button>
-                                        {!closedIsCollapsed && (
-                                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 6, marginTop: 6 }}>
-                                                {closed.map(t => <TicketCard key={t._id} t={t} catMeta={catMeta} onStatusChange={handleStatusChange} onDelete={handleDelete} onRestore={handleRestore} onView={id => router.push(`/tickets/${id}?returnTo=${encodeURIComponent('/dashboard/j4?tab=3')}` as any)} isUpdating={updatingId === t._id} />)}
+                                        {/* Closed (collapsible per category, default collapsed; auto-expands on search match) */}
+                                        {closed.length > 0 && (
+                                            <div>
+                                                <button onClick={() => toggleCatCollapsed(cat)} style={{ display: 'flex', alignItems: 'center', gap: 6, background: 'transparent', border: 'none', borderTop: `1px solid ${catMeta.borderColor}55`, padding: '6px 0', cursor: 'pointer', color: 'rgba(237,237,237,0.25)', fontSize: '0.62rem', fontWeight: 700, letterSpacing: '0.12em', width: '100%' }}>
+                                                    {closedIsCollapsed ? <KeyboardArrowDown style={{ fontSize: 14 }} /> : <KeyboardArrowUp style={{ fontSize: 14 }} />}
+                                                    CLOSED / RESOLVED
+                                                    <span style={{ fontFamily: 'monospace' }}>[{String(closed.length).padStart(2, '0')}]</span>
+                                                </button>
+                                                {!closedIsCollapsed && (
+                                                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 6, marginTop: 6 }}>
+                                                        {closed.map(t => <TicketCard key={t._id} t={t} catMeta={catMeta} onStatusChange={handleStatusChange} onDelete={handleDelete} onRestore={handleRestore} onView={id => router.push(`/tickets/${id}?returnTo=${encodeURIComponent('/dashboard/j4?tab=3')}` as any)} isUpdating={updatingId === t._id} />)}
+                                                    </div>
+                                                )}
                                             </div>
                                         )}
-                                    </div>
+                                    </>
                                 )}
                             </div>
                         )
