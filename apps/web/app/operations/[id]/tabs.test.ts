@@ -37,7 +37,7 @@ describe('visibleTabs', () => {
     })
 
     test('everything at once comes back in the declared order', () => {
-        expect(visibleTabs({ schedule: true, attendance: true, aar: true })).toEqual([...TABS])
+        expect(visibleTabs({ schedule: true, attendance: true, aar: true, battlemap: true })).toEqual([...TABS])
     })
 
     test('the strip is never empty, whatever it is handed', () => {
