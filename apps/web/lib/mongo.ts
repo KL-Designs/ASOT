@@ -158,6 +158,8 @@ const DbInterface = {
     // ── Guided tutorials ──────────────────────────────────────────────────────
     /** Which guided tutorials each member has finished (one doc per member + tutorial). Tutorials themselves never write anything else. */
     tutorialProgress: db.collection('tutorial_progress') as MongoCollection<TutorialProgress>,
+    /** In-progress step position so a member can resume a tutorial they left mid-way. Cleared on completion. */
+    tutorialStepProgress: db.collection('tutorial_step_progress') as MongoCollection<TutorialStepProgress>,
     /** Row 384: physical award preference per member, and the awards waiting to be posted. LT GEN Thomas only. */
     awardPostagePrefs: db.collection('award_postage_prefs') as MongoCollection<AwardPostagePref>,
     awardPostageItems: db.collection('award_postage_items') as MongoCollection<AwardPostageItem>,

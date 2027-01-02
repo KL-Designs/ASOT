@@ -21,11 +21,15 @@ function sameRect(a: Rect | null, b: Rect | null) {
     return Math.abs(a.top - b.top) < 1 && Math.abs(a.left - b.left) < 1 && Math.abs(a.width - b.width) < 1 && Math.abs(a.height - b.height) < 1
 }
 
-export default function TutorialOverlay({ run, onNext, onBack, onQuit, navigate }: {
+export default function TutorialOverlay({ run, onNext, onBack, onQuit, onResume, onRestart, navigate }: {
     run: TutorialRun
     onNext: () => void
     onBack: () => void
     onQuit: () => void
+    /** Jump to the saved step when the member chooses Resume. */
+    onResume: () => void
+    /** Delete the saved position and start from step 0 when the member chooses Start from beginning. */
+    onRestart: () => void
     navigate: (path: string) => void
 }) {
     const { tutorial, ctx, step: index } = run
@@ -33,6 +37,8 @@ export default function TutorialOverlay({ run, onNext, onBack, onQuit, navigate 
     const advance = step.advance ?? { type: 'next' as const }
     const waiting = advance.type !== 'next'
     const isLast = index === tutorial.steps.length - 1
+    // Show the resume banner at step 0 when a saved position exists.
+    const showResumeBanner = index === 0 && !!run.savedStep
 
     const [rect, setRect] = useState<Rect | null>(null)
     const [missing, setMissing] = useState(false)
@@ -50,6 +56,14 @@ export default function TutorialOverlay({ run, onNext, onBack, onQuit, navigate 
     }
 
     useEffect(() => { setMounted(true) }, [])
+
+    // Escape key quits the tutorial.
+    useEffect(() => {
+        const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onQuit() }
+        document.addEventListener('keydown', onKey)
+        return () => document.removeEventListener('keydown', onKey)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- onQuit ref is stable per step mount
+    }, [])
 
     // Countdown timer: counts down from minReadSeconds to 0.
     useEffect(() => {
@@ -192,6 +206,29 @@ export default function TutorialOverlay({ run, onNext, onBack, onQuit, navigate 
                     Quit
                 </button>
             </div>
+
+            {/* Resume banner: shown once at step 0 when the member has a saved position. */}
+            {showResumeBanner && (
+                <div role='dialog' aria-label='Resume tutorial' style={{
+                    position: 'fixed', top: '50%', left: '50%', transform: 'translate(-50%, -50%)',
+                    width: Math.min(360, window.innerWidth - 32), zIndex: Z + 3,
+                    background: '#0f0f0f', border: '1px solid rgba(219,0,29,0.35)', borderTop: '2px solid var(--red, #db001d)',
+                    color: 'var(--foreground, #ededed)', padding: '18px 20px', boxShadow: '0 12px 40px rgba(0,0,0,0.75)',
+                }}>
+                    <div style={{ fontSize: '0.95rem', fontWeight: 700, marginBottom: 8 }}>Resume tutorial?</div>
+                    <p style={{ fontSize: '0.8rem', lineHeight: 1.55, color: 'rgba(237,237,237,0.78)', margin: '0 0 14px' }}>
+                        You left this tutorial on step {run.savedStep! + 1}. Pick up where you left off, or start again from the beginning.
+                    </p>
+                    <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+                        <button onClick={onRestart} style={{ ...btn, background: 'transparent', border: '1px solid rgba(255,255,255,0.12)', color: 'rgba(237,237,237,0.6)' }}>
+                            Start from beginning
+                        </button>
+                        <button onClick={onResume} style={{ ...btn, background: 'rgba(219,0,29,0.3)', border: '1px solid rgba(219,0,29,0.6)', color: 'var(--foreground, #ededed)' }}>
+                            Resume
+                        </button>
+                    </div>
+                </div>
+            )}
 
             <div role='dialog' aria-label={step.title} style={{
                 position: 'fixed', ...cardStyle, width: cardW, zIndex: Z + 1,

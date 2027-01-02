@@ -25,6 +25,8 @@ export interface TutorialRun {
     tutorial: Tutorial
     ctx: TutorialContext
     step: number
+    /** Non-zero saved step found when this run started. Shows the resume banner at step 0. */
+    savedStep?: number
 }
 
 interface TutorialApi {
@@ -67,10 +69,16 @@ export default function TutorialProvider({ children }: { children: React.ReactNo
         if (activeId.current) uninstallSandbox()
         activeId.current = id
 
-        const p = await fetchProgress()
+        const [p, stepRes] = await Promise.all([
+            fetchProgress(),
+            realFetch(`/api/me/tutorial-progress?tutorialId=${encodeURIComponent(id)}`)
+                .then(r => r.ok ? r.json() : null)
+                .catch(() => null) as Promise<{ stepIndex: number } | null>,
+        ])
         const ctx: TutorialContext = { startedFrom: window.location.pathname, userId: p.userId }
         installSandbox(tutorial.sandbox?.(ctx) ?? [])
-        setRun({ tutorial, ctx, step: 0 })
+        const savedStep = (stepRes && stepRes.stepIndex > 0) ? stepRes.stepIndex : undefined
+        setRun({ tutorial, ctx, step: 0, savedStep })
 
         const startAt = resolvePath(tutorial.startPath, ctx)
         if (!pathMatches(window.location, startAt)) router.push(startAt as any)
@@ -132,9 +140,29 @@ export default function TutorialProvider({ children }: { children: React.ReactNo
                 <TutorialOverlay
                     key={`${run.tutorial.id}:${run.step}`}
                     run={run}
-                    onNext={() => run.step >= run.tutorial.steps.length - 1 ? finish(true) : goTo(run.step + 1)}
+                    onNext={() => {
+                        const nextStep = run.step + 1
+                        if (nextStep >= run.tutorial.steps.length) {
+                            // Completed — clear saved position then finish.
+                            realFetch(`/api/me/tutorial-progress?tutorialId=${encodeURIComponent(run.tutorial.id)}`, { method: 'DELETE' }).catch(() => null)
+                            finish(true)
+                        } else {
+                            // Save progress (fire-and-forget).
+                            realFetch('/api/me/tutorial-progress', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ tutorialId: run.tutorial.id, stepIndex: nextStep }),
+                            }).catch(() => null)
+                            goTo(nextStep)
+                        }
+                    }}
                     onBack={() => goTo(run.step - 1)}
                     onQuit={() => finish(false)}
+                    onResume={() => goTo(run.savedStep ?? 0)}
+                    onRestart={() => {
+                        realFetch(`/api/me/tutorial-progress?tutorialId=${encodeURIComponent(run.tutorial.id)}`, { method: 'DELETE' }).catch(() => null)
+                        setRun(r => r ? { ...r, savedStep: undefined } : r)
+                    }}
                     navigate={path => router.push(path as any)}
                 />
             )}

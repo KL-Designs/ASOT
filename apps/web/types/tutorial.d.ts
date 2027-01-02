@@ -11,4 +11,14 @@ declare global {
         /** Completed runs, replays included. */
         runs: number
     }
+
+    /** In-progress step position for a tutorial the member has not yet finished. */
+    interface TutorialStepProgress {
+        _id?: import('mongodb').ObjectId
+        userId: string
+        tutorialId: string
+        /** Zero-based index of the last step the member reached. */
+        stepIndex: number
+        updatedAt: Date
+    }
 }

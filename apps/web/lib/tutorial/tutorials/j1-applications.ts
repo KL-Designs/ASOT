@@ -92,7 +92,7 @@ export const j1ApplicationsTutorial: Tutorial = {
                 'This walkthrough shows you how a J1 recruiter handles an application, from opening it to recommending a decision.',
                 "We've added a practice applicant for you to work on. You're in tutorial mode, so nothing you change here is saved, and no one gets a message.",
             ],
-            minReadSeconds: 15,
+            minReadSeconds: 5,
         },
         {
             title: 'The Applications tab',
@@ -109,7 +109,7 @@ export const j1ApplicationsTutorial: Tutorial = {
             ],
             target: '[data-tour="j1-app-filters"]',
             path: '/dashboard/j1?tab=1',
-            minReadSeconds: 10,
+            minReadSeconds: 5,
         },
         {
             title: 'Open the practice application',
@@ -122,13 +122,13 @@ export const j1ApplicationsTutorial: Tutorial = {
             title: 'The application',
             body: 'The top half is what the applicant told us: in-game name, age, experience, availability and preferred roles. Read through it before you talk to them.',
             target: '[data-tour="j1-app-dialog"]',
-            minReadSeconds: 15,
+            minReadSeconds: 5,
         },
         {
             title: 'Write your notes',
             body: 'Record anything useful from your chat with the applicant here, for example "Spoke on TS, keen on medic". Other recruiters and the J1 lead will read these. Type a note, then press Next.',
             target: '[data-tour="j1-app-notes"]',
-            minReadSeconds: 10,
+            minReadSeconds: 5,
         },
         {
             title: 'Save your notes',
@@ -160,7 +160,7 @@ export const j1ApplicationsTutorial: Tutorial = {
                 'For real, a decision notifies the people involved, and an accepted recruit moves on to induction.',
                 'None of that happened just now. When you finish, the page reloads with your real data. You can run this tutorial again any time from the Tutorial button.',
             ],
-            minReadSeconds: 10,
+            minReadSeconds: 5,
         },
     ],
 }
