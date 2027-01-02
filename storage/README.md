@@ -1,5 +1,6 @@
 # Storage
 
+<!-- permissions test 2027-01-02 -->
 Runtime/uploaded data shared by `apps/web` and `apps/bot`, kept as a root-level sibling
 of `apps/` rather than nested inside either app. Entirely untracked — see the root
 `.gitignore`'s `/storage` entry — and excluded from both Docker images via
