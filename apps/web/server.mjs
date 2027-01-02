@@ -1033,6 +1033,39 @@ setTimeout(() => {
     setInterval(triggerRecruitmentBreakCron, 24 * 60 * 60 * 1000)
 }, msUntilNext3am())
 
+// ── Workshop metadata sync (daily at 4am) ─────────────────────────────────────
+// Row 344/345: refreshes thumbnails and author names for all J2 mods and
+// compositions that have a workshopId recorded.
+
+function msUntilNext4am() {
+    const now = new Date()
+    const next = new Date(now)
+    next.setHours(4, 0, 0, 0)
+    if (next <= now) next.setDate(next.getDate() + 1)
+    return next.getTime() - now.getTime()
+}
+
+async function triggerWorkshopSync() {
+    await trackJob('cron:workshop-sync', async () => {
+        try {
+            const res = await fetch(`http://localhost:${port}/api/cron/workshop-sync`, { method: 'POST', headers: { authorization: `Bearer ${process.env.CRON_SECRET}` } })
+            if (!res.ok) {
+                console.error(`[cron/workshop-sync] HTTP ${res.status}`)
+                return
+            }
+            const data = await res.json()
+            console.log(`[cron/workshop-sync] tick — updated=${data.updated ?? 0}`)
+        } catch (e) {
+            console.error('[cron/workshop-sync] Error:', e.message)
+        }
+    })
+}
+
+setTimeout(() => {
+    triggerWorkshopSync()
+    setInterval(triggerWorkshopSync, 24 * 60 * 60 * 1000)
+}, msUntilNext4am())
+
 // ── TeamSpeak offline client cache (refresh every 15 min) ────────────────────
 
 async function triggerTsCacheRefresh() {

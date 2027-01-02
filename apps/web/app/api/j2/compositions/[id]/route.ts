@@ -35,6 +35,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     const $set: Partial<J2Composition> = { updatedAt: new Date(), updatedBy: who.me.id }
     if (typeof body.name === 'string' && body.name.trim()) $set.name = body.name.trim()
     if (typeof body.workshopUrl === 'string') $set.workshopUrl = body.workshopUrl.trim()
+    if (typeof body.workshopId === 'string') $set.workshopId = body.workshopId.trim()
     if (typeof body.thumbnailUrl === 'string') $set.thumbnailUrl = body.thumbnailUrl.trim()
     if (typeof body.author === 'string' && body.author.trim()) $set.author = body.author.trim()
     if (typeof body.description === 'string') $set.description = body.description.trim()
