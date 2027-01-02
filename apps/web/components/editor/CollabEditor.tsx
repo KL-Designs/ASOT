@@ -1009,6 +1009,84 @@ function ActiveEditor({ ydoc, provider, user, operationId, uploadUrl, defaultSec
         })
     }
 
+    // ── Parent import ──────────────────────────────────────────────────────────
+
+    /** The parentId of the current page (if any). */
+    const [currentParentId, setCurrentParentId] = useState<string | null>(null)
+    const [currentParentTitle, setCurrentParentTitle] = useState<string>('')
+    const [showImportModal, setShowImportModal] = useState(false)
+    const [importSections, setImportSections] = useState<{ id: string; title: string }[]>([])
+
+    useEffect(() => {
+        const pmeta = ydoc.getMap<string>('pmeta-' + activePage)
+        const read = () => {
+            const pid = pmeta.get('parentId') || null
+            setCurrentParentId(pid)
+            if (pid) {
+                const parentMeta = ydoc.getMap<string>('pmeta-' + pid)
+                setCurrentParentTitle(parentMeta.get('title') || 'Parent')
+            }
+        }
+        pmeta.observe(read)
+        read()
+        return () => pmeta.unobserve(read)
+    }, [ydoc, activePage])
+
+    function openImportFromParent() {
+        if (!currentParentId) return
+        // Collect sections from the parent page
+        const parentPageId = currentParentId
+        const { orderKey: parentOrderKey } = getPageKeys(parentPageId)
+        const parentOrder = ydoc.getArray<string>(parentOrderKey)
+        const sections = parentOrder.toArray().map(sid => {
+            const isNonMain = parentPageId !== 'main'
+            const smeta = ydoc.getMap<string>(isNonMain ? `smeta-${parentPageId}-${sid}` : `smeta-${sid}`)
+            return { id: sid, title: smeta.get('title') || 'Untitled Section' }
+        })
+        setImportSections(sections)
+        setShowImportModal(true)
+    }
+
+    function importSectionFromParent(sourceSectionId: string, sourceTitle: string) {
+        if (!currentParentId) return
+        const parentPageId = currentParentId
+        const isNonMainParent = parentPageId !== 'main'
+
+        // Source content key
+        const sourceContentKey = isNonMainParent
+            ? `scontent-${parentPageId}-${sourceSectionId}`
+            : `scontent-${sourceSectionId}`
+
+        // New section ID and keys
+        const newId = Math.random().toString(36).slice(2, 10)
+        const { orderKey, metaPrefix } = getPageKeys(activePage)
+        const isNonMainDest = activePage !== 'main'
+        const destContentKey = isNonMainDest
+            ? `scontent-${activePage}-${newId}`
+            : `scontent-${newId}`
+
+        // Copy XmlFragment content from source to destination
+        const sourceFrag = ydoc.getXmlFragment(sourceContentKey)
+        const destFrag = ydoc.getXmlFragment(destContentKey)
+
+        ydoc.transact(() => {
+            // Add section metadata
+            ydoc.getArray<string>(orderKey).push([newId])
+            const smeta = ydoc.getMap<string>(metaPrefix(newId))
+            smeta.set('title', sourceTitle)
+            smeta.set('isPublic', 'true')
+
+            // Copy content: clone each top-level child of sourceFrag into destFrag
+            if (sourceFrag.length > 0) {
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                const cloned = (sourceFrag.toArray() as any[]).map((child: any) => child.clone())
+                destFrag.insert(0, cloned)
+            }
+        })
+
+        setShowImportModal(false)
+    }
+
     function removeSection(id: string) {
         const { orderKey } = getPageKeys(activePage)
         const order = ydoc.getArray<string>(orderKey)
@@ -1190,6 +1268,16 @@ function ActiveEditor({ ydoc, provider, user, operationId, uploadUrl, defaultSec
                                             >
                                                 + Add Section
                                             </button>
+                                            {currentParentId && (
+                                                <button type='button' onClick={openImportFromParent}
+                                                    style={{ padding: '5px 10px', background: 'transparent', border: '1px solid var(--line-2)', borderRadius: 'var(--r)', color: 'var(--ink-3)', fontSize: '0.62rem', fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase', cursor: 'pointer', transition: 'color 0.12s, border-color 0.12s', display: 'flex', alignItems: 'center', gap: 5 }}
+                                                    onMouseEnter={e => { e.currentTarget.style.color = 'var(--ink)'; e.currentTarget.style.borderColor = 'var(--line)' }}
+                                                    onMouseLeave={e => { e.currentTarget.style.color = 'var(--ink-3)'; e.currentTarget.style.borderColor = 'var(--line-2)' }}
+                                                    title={`Import section from ${currentParentTitle}`}
+                                                >
+                                                    ↑ Import from {currentParentTitle}
+                                                </button>
+                                            )}
                                             {isDev && (
                                                 <>
                                                     <button type='button' onClick={fillWithTemplate}
@@ -1215,6 +1303,47 @@ function ActiveEditor({ ydoc, provider, user, operationId, uploadUrl, defaultSec
                     </div>
                 </div>
             </div>
+
+            {/* Import from parent modal */}
+            {showImportModal && currentParentId && (
+                <div
+                    style={{ position: 'fixed', inset: 0, zIndex: 200, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,0.6)' }}
+                    onClick={() => setShowImportModal(false)}
+                >
+                    <div
+                        onClick={e => e.stopPropagation()}
+                        style={{ background: 'var(--bg)', border: '1px solid var(--line-2)', borderRadius: 'var(--r)', padding: '18px 20px', minWidth: 340, maxWidth: 520, maxHeight: '70vh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 12 }}
+                        className='thin-scroll'
+                    >
+                        <div style={{ fontSize: '0.6rem', fontWeight: 700, letterSpacing: '0.16em', textTransform: 'uppercase', color: 'var(--ink-3)' }}>
+                            Import section from {currentParentTitle}
+                        </div>
+                        {importSections.length === 0 ? (
+                            <div style={{ fontSize: '0.78rem', color: 'var(--ink-3)' }}>No sections in parent page.</div>
+                        ) : (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                                {importSections.map(s => (
+                                    <button
+                                        key={s.id}
+                                        type='button'
+                                        onClick={() => importSectionFromParent(s.id, s.title)}
+                                        style={{ padding: '9px 12px', background: 'var(--s1)', border: '1px solid var(--line)', borderRadius: 'var(--r)', color: 'var(--ink)', fontSize: '0.78rem', fontWeight: 600, textAlign: 'left', cursor: 'pointer', transition: 'background 0.12s, border-color 0.12s', letterSpacing: '0.02em' }}
+                                        onMouseEnter={e => { e.currentTarget.style.background = 'var(--s2)'; e.currentTarget.style.borderColor = 'var(--line-2)' }}
+                                        onMouseLeave={e => { e.currentTarget.style.background = 'var(--s1)'; e.currentTarget.style.borderColor = 'var(--line)' }}
+                                    >
+                                        {s.title}
+                                    </button>
+                                ))}
+                            </div>
+                        )}
+                        <button
+                            type='button'
+                            onClick={() => setShowImportModal(false)}
+                            style={{ alignSelf: 'flex-start', padding: '4px 10px', background: 'transparent', border: '1px solid var(--line-2)', borderRadius: 'var(--r)', color: 'var(--ink-3)', fontSize: '0.6rem', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', cursor: 'pointer' }}
+                        >Cancel</button>
+                    </div>
+                </div>
+            )}
         </ThemeContext.Provider>
     )
 }
@@ -2649,6 +2778,7 @@ function SectionEditor({ ydoc, sectionId, pageId, pageTitle, pageType, viewerCal
     const [summariseExpanded, setSummariseExpanded] = useState(false)
     const [summarising, setSummarising] = useState(false)
     const [summaryResult, setSummaryResult] = useState<string | null>(null)
+    const [summaryHighlightedPhrases, setSummaryHighlightedPhrases] = useState<string[]>([])
     const [summaryFormat, setSummaryFormat] = useState<'paragraphs' | 'dot_points' | null>(null)
     // Callsign highlight — applied once per read-only staff_orders section
     const highlightAppliedRef = useRef(false)
@@ -2910,16 +3040,20 @@ function SectionEditor({ ydoc, sectionId, pageId, pageTitle, pageType, viewerCal
         if (!content) return
         setSummarising(true)
         setSummaryResult(null)
+        setSummaryHighlightedPhrases([])
         setSummaryFormat(format)
         try {
+            const payload: Record<string, string> = { content, format }
+            if (viewerCallsign) payload.callsign = viewerCallsign
             const res = await fetch('/api/ai/summarise', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ content, format }),
+                body: JSON.stringify(payload),
             })
-            const json = await res.json()
+            const json = await res.json() as AiSummariseResponse & { error?: string }
             if (json.summary) {
                 setSummaryResult(json.summary)
+                setSummaryHighlightedPhrases(json.highlightedPhrases ?? [])
             } else {
                 setSummaryResult(json.error || 'Summarisation failed.')
             }
@@ -2934,8 +3068,25 @@ function SectionEditor({ ydoc, sectionId, pageId, pageTitle, pageType, viewerCal
         if (!editor || !summaryResult) return
         editor.commands.setContent(summaryResult)
         setSummaryResult(null)
+        setSummaryHighlightedPhrases([])
         setSummariseExpanded(false)
         setSummaryFormat(null)
+    }
+
+    /** Wrap matched phrases in a <mark> tag inside the summary HTML string. */
+    function applyHighlightsToSummary(text: string, phrases: string[]): string {
+        if (!phrases.length) return text
+        // Escape for use in regex, then replace each phrase globally (case-sensitive)
+        let result = text
+        for (const phrase of phrases) {
+            if (!phrase.trim()) continue
+            const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+            result = result.replace(
+                new RegExp(escaped, 'g'),
+                `<mark style="background:rgba(219,0,29,0.25);color:#ff6b6b;border-radius:2px;padding:0 2px">${phrase}</mark>`,
+            )
+        }
+        return result
     }
 
     if (!editor) return null
@@ -3117,20 +3268,23 @@ function SectionEditor({ ydoc, sectionId, pageId, pageTitle, pageType, viewerCal
                             )}
                             {summaryResult && !summarising && (
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                                    <div style={{ fontSize: '0.72rem', color: 'rgba(237,237,237,0.75)', background: 'var(--s1)', border: '1px solid var(--line)', borderRadius: 'var(--r)', padding: '10px 12px', lineHeight: 1.6, whiteSpace: 'pre-wrap', maxHeight: 200, overflowY: 'auto' }} className='thin-scroll'>
-                                        {summaryResult}
-                                    </div>
+                                    <div
+                                        style={{ fontSize: '0.72rem', color: 'rgba(237,237,237,0.75)', background: 'var(--s1)', border: '1px solid var(--line)', borderRadius: 'var(--r)', padding: '10px 12px', lineHeight: 1.6, whiteSpace: 'pre-wrap', maxHeight: 200, overflowY: 'auto' }}
+                                        className='thin-scroll'
+                                        // eslint-disable-next-line react/no-danger
+                                        dangerouslySetInnerHTML={{ __html: applyHighlightsToSummary(summaryResult, summaryHighlightedPhrases) }}
+                                    />
                                     <div style={{ display: 'flex', gap: 6 }}>
                                         <button type='button'
                                             onClick={applySummary}
                                             style={{ padding: '3px 10px', fontSize: '0.6rem', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', background: 'rgba(var(--acc-rgb),0.15)', border: '1px solid rgba(var(--acc-rgb),0.4)', color: 'var(--acc)', cursor: 'pointer', borderRadius: 'var(--r)' }}
                                         >Replace Section</button>
                                         <button type='button'
-                                            onClick={() => { setSummaryResult(null); setSummariseExpanded(false); setSummaryFormat(null) }}
+                                            onClick={() => { setSummaryResult(null); setSummaryHighlightedPhrases([]); setSummariseExpanded(false); setSummaryFormat(null) }}
                                             style={{ padding: '3px 8px', fontSize: '0.6rem', fontWeight: 700, background: 'transparent', border: '1px solid var(--line-2)', color: 'var(--ink-3)', cursor: 'pointer', borderRadius: 'var(--r)' }}
                                         >Dismiss</button>
                                         <button type='button'
-                                            onClick={() => { setSummaryResult(null); setSummaryFormat(null) }}
+                                            onClick={() => { setSummaryResult(null); setSummaryHighlightedPhrases([]); setSummaryFormat(null) }}
                                             style={{ padding: '3px 8px', fontSize: '0.6rem', fontWeight: 700, background: 'transparent', border: '1px solid var(--line-2)', color: 'var(--ink-3)', cursor: 'pointer', borderRadius: 'var(--r)' }}
                                         >Try Again</button>
                                     </div>

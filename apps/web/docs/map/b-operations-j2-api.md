@@ -1,6 +1,6 @@
 # Part B — Operations + J2 API
 
-Scope: 43 files under `app/api/operations/**`, 10 files under `app/api/j2/**`. All read in full.
+Scope: 43 files under `app/api/operations/**`, 12 files under `app/api/j2/**`. All read in full.
 
 ---
 
@@ -281,3 +281,17 @@ The comment thread under an operation's orders (rendered by `components/comments
 #### /api/j2/dev-checks/[opId]/[checkId]
 - **POST** — assigns a reviewer to a specific dev check (`reviewerId`, `reviewerName`); computes `dueDate` as `referenceDate − weeksOut*7 days` (reference = campaign startDate if op is campaign-linked, else op date), reminder = dueDate + 7 days; deletes any existing task for this op+check and inserts a fresh `Task` (`type: 'dev_check'`). `CHECK_WEEKS` maps `w16|w12|w10|w8|w6|w4` → week counts. Gate: `await hasPermission(me, 'departmentLeads.j2')`. Collections: `Db.operations`, `Db.operationCampaigns` (reference date), `Db.tasks`. Side effects: `createNotification` (task_assigned) + `sendTaskAssignedDM` to reviewer.
 - **DELETE** — removes the reviewer assignment (`deleteMany` on matching dev_check tasks for opId+checkId). Gate: `await hasPermission(me, 'departmentLeads.j2')`. Collections: `Db.tasks`.
+
+---
+
+## `app/api/j2/acronyms/` (J2 AI acronym dictionary)
+
+#### /api/j2/acronyms
+- **GET** — returns all acronym entries sorted `approved DESC, abbreviation ASC`. Gate: `PERMISSIONS.departments.j2` (J4 admin bypass). Collections: `Db.j2Acronyms`.
+- **POST** — creates a new acronym (`abbreviation`, `expansion` required); sets `approved: true` and `createdAt`; J2 lead only. Gate: `PERMISSIONS.departments.j2` + `await hasPermission(me, 'departmentLeads.j2')` (J4 bypass). Collections: `Db.j2Acronyms`. Side effects: `logAction('j2.acronym.create', category: 'system')`.
+
+#### /api/j2/acronyms/[id]
+- **PATCH** — updates `abbreviation`, `expansion`, and/or `approved` fields; used to approve AI-suggested entries or correct existing ones. Gate: J2 lead only (same as POST). Collections: `Db.j2Acronyms`. Side effects: `logAction('j2.acronym.update', category: 'system')`.
+- **DELETE** — deletes the acronym document. Gate: J2 lead only. Collections: `Db.j2Acronyms`. Side effects: `logAction('j2.acronym.delete', category: 'system')`.
+
+AI-suggested acronyms (inserted automatically by `POST /api/ai/summarise` after each summary generation) arrive with `approved: false` and a `suggestedFrom` context string. They are reviewed and approved/rejected by J2 leads via the *AI Acronyms* tab in `J2Panel.tsx`. Approved entries feed back into the summarise route's system-prompt glossary on the next call.

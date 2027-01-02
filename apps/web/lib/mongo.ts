@@ -226,6 +226,9 @@ const DbInterface = {
     j2Mods: db.collection('j2_mods') as MongoCollection<J2Mod>,
     /** ARMA 3 Eden Editor compositions catalogued by J2. */
     j2Compositions: db.collection('j2_compositions') as MongoCollection<J2Composition>,
+    /** J2 acronym/abbreviation dictionary — approved entries feed the AI summarise
+     *  glossary; AI-detected candidates land here with approved: false for J2 review. */
+    j2Acronyms: db.collection('j2_acronyms') as MongoCollection<J2Acronym>,
 
     // ── ASOT Mod and Features wiki (unit/mod-features, J7+J4 review) ──────────
     /** Articles edited by J7/J4; overlay the built-in ones in lib/mod-wiki/articles.ts by slug. */

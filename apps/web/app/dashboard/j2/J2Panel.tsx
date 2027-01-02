@@ -21,6 +21,7 @@ import DoctrineTab from './tabs/DoctrineTab'
 import MissionFilesTab from './tabs/MissionFilesTab'
 import MissionModFeedbackTab from './tabs/MissionModFeedbackTab'
 import TemplatesTab from './tabs/TemplatesTab'
+import AcronymsTab from './tabs/AcronymsTab'
 import ImportPanel from '@/app/dashboard/j2/import/ImportPanel'
 import ObjectiveSuggestions from '@/components/j2/ObjectiveSuggestions'
 import DeptLinksRail from '@/app/dashboard/_components/dept-links/DeptLinksRail'
@@ -52,6 +53,7 @@ export default function J2Panel({
         { key: 'intel-images', label: 'Intel Images', render: () => <IntelImagesTab /> },
         { key: 'era-options',  label: 'ERA Options',  visible: canManageMembers, render: () => <EraOptionsTab /> },
         { key: 'templates',    label: 'Templates',    render: () => <TemplatesTab /> },
+        { key: 'acronyms',     label: 'AI Acronyms',  render: () => <AcronymsTab isLead={isLead} /> },
         { key: 'import',       label: 'Import',       render: () => <ImportPanel /> },
     ]
 

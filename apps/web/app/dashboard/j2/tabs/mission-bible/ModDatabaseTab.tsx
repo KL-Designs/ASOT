@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 // ── Styles ────────────────────────────────────────────────────────────────────
 
@@ -51,6 +51,87 @@ const FLAG_BORDER: Record<string, string> = {
 
 const ALL_FLAGS = ['Essential', 'Optional', 'Deprecated', 'Untested']
 
+const ALL_MOD_TYPES = [
+    'Animation', 'Boat', 'Campaign', 'Character', 'Editor Extension', 'Equipment',
+    'Helicopter', 'Mechanics', 'Plane', 'Sound', 'Structure', 'Terrain',
+    'Tracked', 'Weapon', 'Wheeled',
+]
+
+// ── BulletListEditor ──────────────────────────────────────────────────────────
+
+/**
+ * Renders a bullet list with individual inputs. Pressing Enter adds a new item
+ * below the current one; Backspace on an empty item removes it and refocuses up.
+ * The value prop / onChange callback use a plain newline-separated string.
+ */
+function BulletListEditor({
+    value,
+    onChange,
+    placeholder,
+}: {
+    value: string
+    onChange: (v: string) => void
+    placeholder?: string
+}) {
+    const items = value.split('\n')
+    const containerRef = useRef<HTMLDivElement>(null)
+
+    const update = (newItems: string[]) => {
+        onChange(newItems.join('\n'))
+    }
+
+    const handleChange = (i: number, v: string) => {
+        const next = [...items]
+        next[i] = v
+        update(next)
+    }
+
+    const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>, i: number) => {
+        if (e.key === 'Enter') {
+            e.preventDefault()
+            const next = [...items]
+            next.splice(i + 1, 0, '')
+            update(next)
+            // Focus next input after state update
+            setTimeout(() => {
+                const inputs = containerRef.current?.querySelectorAll<HTMLInputElement>('input[data-bullet]')
+                inputs?.[i + 1]?.focus()
+            }, 0)
+        } else if (e.key === 'Backspace' && items[i] === '') {
+            e.preventDefault()
+            if (items.length <= 1) return
+            const next = items.filter((_, idx) => idx !== i)
+            update(next)
+            setTimeout(() => {
+                const inputs = containerRef.current?.querySelectorAll<HTMLInputElement>('input[data-bullet]')
+                inputs?.[Math.max(0, i - 1)]?.focus()
+            }, 0)
+        }
+    }
+
+    return (
+        <div ref={containerRef} style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+            {items.map((item, i) => (
+                <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <span style={{ color: 'var(--txt-3)', fontSize: '0.75rem', flexShrink: 0, userSelect: 'none' }}>•</span>
+                    <input
+                        data-bullet
+                        style={{
+                            flex: 1, padding: '5px 8px', background: 'rgba(0,0,0,0.25)',
+                            border: '1px solid var(--line-2)', color: 'inherit',
+                            fontSize: '0.82rem', fontFamily: 'inherit', boxSizing: 'border-box',
+                        }}
+                        value={item}
+                        onChange={e => handleChange(i, e.target.value)}
+                        onKeyDown={e => handleKeyDown(e, i)}
+                        placeholder={i === 0 ? placeholder : ''}
+                    />
+                </div>
+            ))}
+        </div>
+    )
+}
+
 // ── Types ─────────────────────────────────────────────────────────────────────
 
 interface ModView {
@@ -64,6 +145,7 @@ interface ModView {
     cons: string[]
     notes: string
     flags: string[]
+    modTypes?: string[]
     lastUsed: string | null
     lastWorkshopSync?: string | null
     addedBy: string
@@ -116,11 +198,11 @@ function ImportModal({
     const [fetchingMeta, setFetchingMeta] = useState(false)
     const [fetchError, setFetchError] = useState<string | null>(null)
     const [preview, setPreview] = useState<{
-        name: string; thumbnailUrl: string; workshopUrl: string; workshopId: string; author: string
+        name: string; thumbnailUrl: string; workshopUrl: string; workshopId: string; author: string; modTypes: string[]
     } | null>(null)
     const [editedPreview, setEditedPreview] = useState<{
-        name: string; thumbnailUrl: string; author: string
-    }>({ name: '', thumbnailUrl: '', author: '' })
+        name: string; thumbnailUrl: string; author: string; modTypes: string[]
+    }>({ name: '', thumbnailUrl: '', author: '', modTypes: [] })
     const [saving, setSaving] = useState(false)
     const [saveError, setSaveError] = useState<string | null>(null)
 
@@ -147,10 +229,10 @@ function ImportModal({
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ url: urlInput.trim() }),
             })
-            const data = await res.json()
+            const data = await res.json() as { name?: string; thumbnailUrl?: string; workshopUrl?: string; workshopId?: string; author?: string; modTypes?: string[]; error?: string }
             if (!res.ok) { setFetchError(data.error ?? 'Failed to fetch metadata.'); return }
-            setPreview(data)
-            setEditedPreview({ name: data.name, thumbnailUrl: data.thumbnailUrl, author: data.author })
+            setPreview({ name: data.name ?? '', thumbnailUrl: data.thumbnailUrl ?? '', workshopUrl: data.workshopUrl ?? '', workshopId: data.workshopId ?? '', author: data.author ?? '', modTypes: data.modTypes ?? [] })
+            setEditedPreview({ name: data.name ?? '', thumbnailUrl: data.thumbnailUrl ?? '', author: data.author ?? '', modTypes: data.modTypes ?? [] })
         } catch {
             setFetchError('Network error.')
         } finally {
@@ -164,6 +246,13 @@ function ImportModal({
         setFetchError(null)
     }
 
+    const togglePreviewModType = (type: string) => {
+        setEditedPreview(p => ({
+            ...p,
+            modTypes: p.modTypes.includes(type) ? p.modTypes.filter(t => t !== type) : [...p.modTypes, type],
+        }))
+    }
+
     const handleSaveUrl = async () => {
         if (!preview) return
         setSaving(true)
@@ -174,6 +263,7 @@ function ImportModal({
             name: editedPreview.name.trim() || preview.name,
             thumbnailUrl: editedPreview.thumbnailUrl.trim(),
             author: editedPreview.author.trim(),
+            modTypes: editedPreview.modTypes,
             pros: [], cons: [], notes: '', flags: [], lastUsed: null,
         }
         try {
@@ -364,6 +454,28 @@ function ImportModal({
                                         <span style={sectionLabel}>Thumbnail URL</span>
                                         <input style={input} value={editedPreview.thumbnailUrl} onChange={e => setEditedPreview(p => ({ ...p, thumbnailUrl: e.target.value }))} />
                                     </label>
+                                    <div style={{ gridColumn: '1 / -1', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                                        <span style={sectionLabel}>Mod Types (from Steam)</span>
+                                        <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                                            {ALL_MOD_TYPES.map(t => {
+                                                const active = editedPreview.modTypes.includes(t)
+                                                return (
+                                                    <button
+                                                        key={t}
+                                                        type='button'
+                                                        onClick={() => togglePreviewModType(t)}
+                                                        style={{
+                                                            padding: '3px 9px', cursor: 'pointer', fontSize: '0.6rem',
+                                                            fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase',
+                                                            background: active ? 'rgba(33,150,243,0.25)' : 'transparent',
+                                                            border: `1px solid ${active ? 'rgba(33,150,243,0.6)' : 'var(--line-2)'}`,
+                                                            color: active ? '#90caf9' : 'var(--txt-3)', borderRadius: 2,
+                                                        }}
+                                                    >{t}</button>
+                                                )
+                                            })}
+                                        </div>
+                                    </div>
                                 </div>
 
                                 {saveError && <p style={{ margin: 0, color: '#ff8a80', fontSize: '0.78rem' }}>{saveError}</p>}
@@ -464,12 +576,19 @@ function ImportModal({
 
 // ── Main component ────────────────────────────────────────────────────────────
 
+type SortKey = 'alpha-asc' | 'alpha-desc' | 'date-added' | 'last-update'
+
 export default function ModDatabaseTab() {
     const [mods, setMods] = useState<ModView[]>([])
     const [isLead, setIsLead] = useState(false)
     const [search, setSearch] = useState('')
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState<string | null>(null)
+
+    // Filter / sort
+    const [sortKey, setSortKey] = useState<SortKey>('alpha-asc')
+    const [filterTypes, setFilterTypes] = useState<string[]>([])
+    const [filterFlags, setFilterFlags] = useState<string[]>([])
 
     // Import modal
     const [showImport, setShowImport] = useState(false)
@@ -601,6 +720,32 @@ export default function ModDatabaseTab() {
     const fmtDate = (iso: string | null | undefined) =>
         iso ? new Date(iso).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'
 
+    const toggleFilterType = (t: string) => setFilterTypes(prev => prev.includes(t) ? prev.filter(x => x !== t) : [...prev, t])
+    const toggleFilterFlag = (f: string) => setFilterFlags(prev => prev.includes(f) ? prev.filter(x => x !== f) : [...prev, f])
+
+    const displayedMods = mods
+        .filter(m => {
+            if (filterTypes.length > 0) {
+                const types = m.modTypes ?? []
+                if (!filterTypes.every(t => types.includes(t))) return false
+            }
+            if (filterFlags.length > 0) {
+                if (!filterFlags.every(f => m.flags.includes(f))) return false
+            }
+            return true
+        })
+        .sort((a, b) => {
+            if (sortKey === 'alpha-asc') return a.name.localeCompare(b.name)
+            if (sortKey === 'alpha-desc') return b.name.localeCompare(a.name)
+            if (sortKey === 'date-added') return new Date(b.addedAt).getTime() - new Date(a.addedAt).getTime()
+            if (sortKey === 'last-update') {
+                const at = a.lastWorkshopSync ? new Date(a.lastWorkshopSync).getTime() : 0
+                const bt = b.lastWorkshopSync ? new Date(b.lastWorkshopSync).getTime() : 0
+                return bt - at
+            }
+            return 0
+        })
+
     return (
         <div style={{ padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: 16 }}>
 
@@ -713,6 +858,70 @@ export default function ModDatabaseTab() {
                 {syncMsg && <span style={{ fontSize: '0.72rem', color: 'var(--txt-3)' }}>{syncMsg}</span>}
             </div>
 
+            {/* Filter / Sort bar */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '10px 12px', background: 'rgba(255,255,255,0.02)', border: '1px solid var(--line-2)' }}>
+                <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <span style={sectionLabel}>Sort</span>
+                    <select
+                        value={sortKey}
+                        onChange={e => setSortKey(e.target.value as SortKey)}
+                        style={{ ...input, width: 'auto', padding: '4px 8px', fontSize: '0.72rem', cursor: 'pointer' }}
+                    >
+                        <option value='alpha-asc'>Alphabetical A–Z</option>
+                        <option value='alpha-desc'>Alphabetical Z–A</option>
+                        <option value='date-added'>Date Added (newest first)</option>
+                        <option value='last-update'>Last Workshop Update (most recent first)</option>
+                    </select>
+                    {(filterTypes.length > 0 || filterFlags.length > 0) && (
+                        <button type='button' style={{ ...btn(), fontSize: '0.58rem', padding: '3px 9px' }} onClick={() => { setFilterTypes([]); setFilterFlags([]) }}>Clear Filters</button>
+                    )}
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    <span style={sectionLabel}>Filter by Mod Type</span>
+                    <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                        {ALL_MOD_TYPES.map(t => {
+                            const active = filterTypes.includes(t)
+                            return (
+                                <button
+                                    key={t}
+                                    type='button'
+                                    onClick={() => toggleFilterType(t)}
+                                    style={{
+                                        padding: '3px 9px', cursor: 'pointer', fontSize: '0.6rem',
+                                        fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase',
+                                        background: active ? 'rgba(33,150,243,0.25)' : 'transparent',
+                                        border: `1px solid ${active ? 'rgba(33,150,243,0.6)' : 'var(--line-2)'}`,
+                                        color: active ? '#90caf9' : 'var(--txt-3)', borderRadius: 2,
+                                    }}
+                                >{t}</button>
+                            )
+                        })}
+                    </div>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    <span style={sectionLabel}>Filter by Flag</span>
+                    <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                        {ALL_FLAGS.map(f => {
+                            const active = filterFlags.includes(f)
+                            return (
+                                <button
+                                    key={f}
+                                    type='button'
+                                    onClick={() => toggleFilterFlag(f)}
+                                    style={{
+                                        padding: '3px 9px', cursor: 'pointer', fontSize: '0.6rem',
+                                        fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase',
+                                        background: active ? (FLAG_COLOURS[f] ?? 'rgba(120,120,120,0.2)') : 'transparent',
+                                        border: `1px solid ${active ? (FLAG_BORDER[f] ?? 'rgba(180,180,180,0.4)') : 'var(--line-2)'}`,
+                                        color: active ? 'var(--foreground)' : 'var(--txt-3)', borderRadius: 2,
+                                    }}
+                                >{f}</button>
+                            )
+                        })}
+                    </div>
+                </div>
+            </div>
+
             {/* Import Modal */}
             {showImport && (
                 <ImportModal
@@ -751,14 +960,14 @@ export default function ModDatabaseTab() {
                     </div>
 
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                        <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                            <span style={sectionLabel}>Pros (one per line)</span>
-                            <textarea style={{ ...input, minHeight: 80, resize: 'vertical' }} value={form.pros} onChange={e => setForm(f => ({ ...f, pros: e.target.value }))} placeholder='One pro per line' />
-                        </label>
-                        <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                            <span style={sectionLabel}>Cons (one per line)</span>
-                            <textarea style={{ ...input, minHeight: 80, resize: 'vertical' }} value={form.cons} onChange={e => setForm(f => ({ ...f, cons: e.target.value }))} placeholder='One con per line' />
-                        </label>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                            <span style={{ ...sectionLabel, color: 'rgba(76,175,80,0.8)' }}>Pros</span>
+                            <BulletListEditor value={form.pros} onChange={v => setForm(f => ({ ...f, pros: v }))} placeholder='Add a pro…' />
+                        </div>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                            <span style={{ ...sectionLabel, color: 'rgba(219,0,29,0.8)' }}>Cons</span>
+                            <BulletListEditor value={form.cons} onChange={v => setForm(f => ({ ...f, cons: v }))} placeholder='Add a con…' />
+                        </div>
                     </div>
 
                     <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
@@ -793,10 +1002,13 @@ export default function ModDatabaseTab() {
             {!loading && !mods.length && !error && (
                 <p style={{ color: 'var(--txt-3)', fontSize: '0.85rem' }}>No mods found. Add one using the button above.</p>
             )}
+            {!loading && mods.length > 0 && displayedMods.length === 0 && (
+                <p style={{ color: 'var(--txt-3)', fontSize: '0.85rem' }}>No mods match the active filters.</p>
+            )}
 
             {/* Grid */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 12 }}>
-                {mods.map(mod => {
+                {displayedMods.map(mod => {
                     const expanded = expandedId === mod._id
                     return (
                         <div
@@ -846,7 +1058,6 @@ export default function ModDatabaseTab() {
                                 {expanded && (
                                     <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 8 }} onClick={e => e.stopPropagation()}>
                                         <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
-                                            <span style={{ fontSize: '0.68rem', color: 'var(--txt-3)' }}>Last used: {fmtDate(mod.lastUsed)}</span>
                                             <span style={{ fontSize: '0.68rem', color: 'var(--txt-3)' }}>Last Workshop Update: {mod.lastWorkshopSync ? fmtDate(mod.lastWorkshopSync) : 'Never'}</span>
                                         </div>
                                         {mod.pros.length > 0 && (
