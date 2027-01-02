@@ -200,6 +200,18 @@ export default function CollabEditor({
         )
     }
 
+    // Fetch the viewer's ORBAT callsign once — only needed in read-only mode.
+    const [viewerCallsign, setViewerCallsign] = useState<string | null>(null)
+    useEffect(() => {
+        if (!readOnly) return
+        fetch('/api/me/orbat')
+            .then(r => r.ok ? r.json() : null)
+            .then((entry: { section?: string } | null) => {
+                setViewerCallsign(entry?.section ?? null)
+            })
+            .catch(() => { /* non-fatal — highlights just won't show */ })
+    }, [readOnly])
+
     return (
         <ActiveEditor
             ydoc={ready.ydoc}
@@ -215,6 +227,7 @@ export default function CollabEditor({
             synced={isSynced}
             allowedTypes={allowedTypes}
             hiddenTypes={hiddenTypes}
+            viewerCallsign={viewerCallsign}
         />
     )
 }
@@ -843,9 +856,10 @@ interface ActiveEditorProps {
     synced?: boolean
     allowedTypes?: string[]
     hiddenTypes?: string[]
+    viewerCallsign?: string | null
 }
 
-function ActiveEditor({ ydoc, provider, user, operationId, uploadUrl, defaultSectionTitle, initialContent, onSaveStatusChange, themeColor = '#db001d', readOnly = false, synced = false, allowedTypes, hiddenTypes }: ActiveEditorProps) {
+function ActiveEditor({ ydoc, provider, user, operationId, uploadUrl, defaultSectionTitle, initialContent, onSaveStatusChange, themeColor = '#db001d', readOnly = false, synced = false, allowedTypes, hiddenTypes, viewerCallsign }: ActiveEditorProps) {
     const [activePage, setActivePage] = useState<string>('main')
     const [activePageType, setActivePageType] = useState<string>('orders')
     const [activePageTitle, setActivePageTitle] = useState<string>('')
@@ -1163,6 +1177,8 @@ function ActiveEditor({ ydoc, provider, user, operationId, uploadUrl, defaultSec
                                                 setActiveEditor(prev => (prev === editor ? null : prev))
                                                 setActiveSectionId(prev => (prev === id ? null : prev))
                                             }}
+                                            pageType={activePageType}
+                                            viewerCallsign={viewerCallsign}
                                         />
                                     ))}
                                     {!readOnly && (
@@ -2526,6 +2542,10 @@ interface SectionEditorProps {
      * fixes spec §2). Read once in ActiveEditor off the same `pmeta` map
      * PageSidebar already uses, not a new field. */
     pageTitle?: string
+    /** Page type (e.g. 'staff_orders') — gates callsign highlighting. */
+    pageType?: string
+    /** Viewer's ORBAT callsign for highlighting their relevant phrases. */
+    viewerCallsign?: string | null
     provider: HocuspocusProvider
     user: PresenceUser
     uploadUrl: string
@@ -2557,7 +2577,7 @@ interface SectionEditorProps {
     onBlurEditor?: (editor: Editor, event: FocusEvent) => void
 }
 
-function SectionEditor({ ydoc, sectionId, pageId, pageTitle, provider, user, uploadUrl, onRemove, onMoveUp, onMoveDown, canMoveUp, canMoveDown, themeColor = '#db001d', readOnly = false, seedContent, isFirst = false, isLast = false, focused = false, onFocusEditor, onBlurEditor }: SectionEditorProps) {
+function SectionEditor({ ydoc, sectionId, pageId, pageTitle, pageType, viewerCallsign, provider, user, uploadUrl, onRemove, onMoveUp, onMoveDown, canMoveUp, canMoveDown, themeColor = '#db001d', readOnly = false, seedContent, isFirst = false, isLast = false, focused = false, onFocusEditor, onBlurEditor }: SectionEditorProps) {
     const isNonMain = pageId && pageId !== 'main'
     const metaKey = isNonMain ? `smeta-${pageId}-${sectionId}` : `smeta-${sectionId}`
     const contentKey = isNonMain ? `scontent-${pageId}-${sectionId}` : `scontent-${sectionId}`
@@ -2630,6 +2650,8 @@ function SectionEditor({ ydoc, sectionId, pageId, pageTitle, provider, user, upl
     const [summarising, setSummarising] = useState(false)
     const [summaryResult, setSummaryResult] = useState<string | null>(null)
     const [summaryFormat, setSummaryFormat] = useState<'paragraphs' | 'dot_points' | null>(null)
+    // Callsign highlight — applied once per read-only staff_orders section
+    const highlightAppliedRef = useRef(false)
 
     useEffect(() => {
         const smeta = ydoc.getMap<string>(metaKey)
@@ -2753,6 +2775,86 @@ function SectionEditor({ ydoc, sectionId, pageId, pageTitle, provider, user, upl
         dom.addEventListener('click', preventLinkNav, true)
         return () => dom.removeEventListener('click', preventLinkNav, true)
     }, [editor])
+
+    // ── Callsign highlight (read-only staff_orders pages only) ───────────────
+    // After the provider syncs, call the AI highlight API and wrap matched
+    // phrases in red <mark> elements. Fire-and-forget: slow or failed calls
+    // just leave the text unformatted.
+    useEffect(() => {
+        if (!readOnly) return
+        if (pageType !== 'staff_orders') return
+        if (!viewerCallsign) return
+        if (!editor) return
+        if (highlightAppliedRef.current) return
+
+        async function applyHighlights() {
+            if (highlightAppliedRef.current) return
+            const frag = ydoc.getXmlFragment(contentKey)
+            const parts: string[] = []
+            function walk(node: any) { // eslint-disable-line @typescript-eslint/no-explicit-any
+                if (node instanceof Y.XmlText) parts.push(node.toString())
+                else if (typeof node.toArray === 'function') (node.toArray() as any[]).forEach(walk)
+            }
+            walk(frag)
+            const content = parts.join(' ').replace(/\s+/g, ' ').trim()
+            if (!content) return
+            try {
+                const res = await fetch('/api/ai/highlight-callsign', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ content, callsign: viewerCallsign }),
+                })
+                if (!res.ok) return
+                const json = (await res.json()) as { relevantPhrases?: string[] }
+                const phrases = json.relevantPhrases
+                if (!phrases || phrases.length === 0) return
+                const editorDom = editor?.view.dom
+                if (!editorDom) return
+
+                function highlightTextNode(textNode: Text, phrase: string) {
+                    const text = textNode.nodeValue ?? ''
+                    const idx = text.indexOf(phrase)
+                    if (idx === -1) return
+                    const parent = textNode.parentNode
+                    if (!parent) return
+                    const mark = document.createElement('mark')
+                    mark.dataset.callsignHighlight = 'true'
+                    mark.style.cssText = 'background:transparent;color:#ef4444;font-weight:600;'
+                    mark.textContent = phrase
+                    const frag = document.createDocumentFragment()
+                    if (idx > 0) frag.appendChild(document.createTextNode(text.slice(0, idx)))
+                    frag.appendChild(mark)
+                    const after = text.slice(idx + phrase.length)
+                    if (after) frag.appendChild(document.createTextNode(after))
+                    parent.replaceChild(frag, textNode)
+                }
+
+                function walkAndHighlight(root: Node, phrase: string) {
+                    const iter = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+                    const nodes: Text[] = []
+                    let n: Node | null
+                    while ((n = iter.nextNode())) nodes.push(n as Text)
+                    for (const textNode of nodes) {
+                        if ((textNode.parentElement as HTMLElement | null)?.dataset?.callsignHighlight === 'true') continue
+                        highlightTextNode(textNode, phrase)
+                    }
+                }
+
+                highlightAppliedRef.current = true
+                for (const phrase of phrases) {
+                    if (phrase.trim()) walkAndHighlight(editorDom, phrase)
+                }
+            } catch {
+                // Non-fatal — highlights just don't appear
+            }
+        }
+
+        const onSynced = () => { void applyHighlights() }
+        provider.on('synced', onSynced)
+        void applyHighlights()
+        return () => { provider.off('synced', onSynced) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [readOnly, pageType, viewerCallsign, editor])
 
     function onHeightDragStart(e: React.MouseEvent) {
         e.preventDefault()
