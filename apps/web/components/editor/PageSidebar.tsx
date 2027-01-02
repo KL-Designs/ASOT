@@ -10,28 +10,19 @@ interface PageEntry {
     id: string
     title: string
     isMain: boolean
-    pageType?: string  // 'intel' | 'orders' | 'zeus' | 'ocap' | 'staff_orders' | 'intel_report' | 'doctrine' | 'separator'
+    pageType?: string  // 'intel' | 'orders' | 'zeus' | 'ocap' | 'staff_orders' | 'intel_report' | 'doctrine' | 'separator' | 'header_only'
     pageColor?: string
     parentId?: string
 }
 
-/** Two-level callsign structure: platoon → callsigns in predefined order. */
+/** Two-level callsign structure: platoon → callsigns in predefined order.
+ * `headerOnly` marks a platoon page that is a non-interactive container only — it
+ * has no document content and clicking it in the sidebar expands/collapses its
+ * children without navigating to it. */
 const PLATOON_CALLSIGNS = [
-    {
-        platoon: '1 PL Orders',
-        color: '#f59e0b',
-        callsigns: ['1-1 PLT HQ', '1-1 Alpha', '1-1 Bravo', '1-1 Charlie'],
-    },
-    {
-        platoon: '2 PL Orders',
-        color: '#2a9d74',
-        callsigns: ['1-2 PLT HQ', '1-2 Alpha', '1-2 Bravo', '1-2 Charlie'],
-    },
-    {
-        platoon: '3 PL Orders',
-        color: '#3b8fd0',
-        callsigns: ['1-3 Echo', '1-3 Golf', '1-3 Hotel', '1-3 Mike', '1-3 Victor'],
-    },
+    { platoon: '1 PL Orders', color: '#f59e0b', callsigns: ['1-1 Alpha', '1-1 Bravo', '1-1 Charlie'] },
+    { platoon: '2 PL Orders', color: '#2a9d74', callsigns: ['1-2 Alpha', '1-2 Bravo', '1-2 Charlie'] },
+    { platoon: '3 PL Orders', color: '#3b8fd0', callsigns: ['1-3 Echo', '1-3 Golf', '1-3 Hotel', '1-3 Mike', '1-3 Victor'], headerOnly: true as const },
 ] as const
 
 /** Each platoon's orders in that platoon's colour, as the ORBAT and MILPACs show it.
@@ -116,6 +107,8 @@ export default function PageSidebar({ ydoc, activePage, onSelectPage, themeColor
     // Section import
     const [importTargetId, setImportTargetId]         = useState<string | null>(null)
     const [importSourceId, setImportSourceId]         = useState('')
+    /** Tracks which PLT parent pages are collapsed in the sidebar (by page ID). */
+    const [collapsedParents, setCollapsedParents]     = useState<Set<string>>(new Set())
     const [importSectionList, setImportSectionList]   = useState<{ id: string; title: string }[]>([])
     const [importSelected, setImportSelected]         = useState<Set<string>>(new Set())
     const [importing, setImporting]                   = useState(false)
@@ -125,6 +118,8 @@ export default function PageSidebar({ ydoc, activePage, onSelectPage, themeColor
      * rewritten under a drag by another editor on the same document, and an
      * index captured on dragstart would then move the wrong row. */
     const [dragSrcId, setDragSrcId] = useState<string | null>(null)
+    /** parentId of the page currently being dragged — used to outline the parent row. */
+    const [dragSrcParentId, setDragSrcParentId] = useState<string | null>(null)
     const renameInputRef = useRef<HTMLInputElement>(null)
     const defaultInitRef = useRef(false)
     const [hoveredRowId, setHoveredRowId] = useState<string | null>(null)
@@ -264,6 +259,26 @@ export default function PageSidebar({ ydoc, activePage, onSelectPage, themeColor
         if (renamingId) renameInputRef.current?.focus()
     }, [renamingId])
 
+    /** Look up a page ID by its title in the current page list. */
+    function findPageIdByTitle(title: string): string | undefined {
+        return pages.find(p => p.title === title)?.id
+    }
+
+    /** Resolve the import pre-selection source title for a given staff_orders title. */
+    function importPreSelectTitle(title: string): string | null {
+        // PL HQ pages → pre-select HQ Orders
+        if (title === '1 PL Orders' || title === '2 PL Orders') return 'HQ Orders'
+        // Callsign pages → pre-select their parent PL page
+        for (const entry of PLATOON_CALLSIGNS) {
+            if ((entry.callsigns as readonly string[]).includes(title)) {
+                // 3 PL callsigns are unique: pre-select HQ Orders (no PL HQ doc)
+                if ('headerOnly' in entry && entry.headerOnly) return 'HQ Orders'
+                return entry.platoon
+            }
+        }
+        return null
+    }
+
     function addPage(type: 'orders' | 'zeus' | 'staff_orders' | 'intel_report' | 'doctrine' | 'separator' | 'aar' | 'ocap', title?: string) {
         const id = crypto.randomUUID().replace(/-/g, '').slice(0, 8)
         const postMission = type === 'aar' || type === 'ocap'
@@ -276,10 +291,18 @@ export default function PageSidebar({ ydoc, activePage, onSelectPage, themeColor
             : type === 'staff_orders' ? (title ?? 'Staff Orders')
             : 'New Page'
 
-        // Determine if this is a predefined callsign (not a PLT page and not custom)
+        // Determine if this is a predefined callsign page (not a PL page itself, and not custom)
         const callsignEntry = type === 'staff_orders' && title
             ? PLATOON_CALLSIGNS.find(p => (p.callsigns as readonly string[]).includes(title))
             : undefined
+
+        // Determine if this is a PL HQ page (top-level platoon page)
+        const platoonEntry = type === 'staff_orders' && title
+            ? PLATOON_CALLSIGNS.find(p => p.platoon === title)
+            : undefined
+
+        // Capture the import pre-selection before the transact (uses current pages state)
+        const preSelectTitle = type === 'staff_orders' && title ? importPreSelectTitle(title) : null
 
         ydoc.transact(() => {
             const pageOrder = ydoc.getArray<string>('pageOrder')
@@ -287,6 +310,7 @@ export default function PageSidebar({ ydoc, activePage, onSelectPage, themeColor
                 pageOrder.push(['main'])
                 ydoc.getMap<string>('pmeta-main').set('title', 'CHQ Orders')
             }
+
             // Rows 328 to 330: post-mission pages sit under one "Post-mission" divider.
             if (postMission && !pages.some(p => p.pageType === 'separator' && p.title.trim().toLowerCase() === POST_MISSION_LABEL.toLowerCase())) {
                 const sepId = crypto.randomUUID().replace(/-/g, '').slice(0, 8)
@@ -298,45 +322,105 @@ export default function PageSidebar({ ydoc, activePage, onSelectPage, themeColor
             }
 
             if (callsignEntry) {
-                // Auto-nest: find the parent PLT page, insert in predefined callsign order
-                const parentPage = pages.find(p => p.pageType === 'staff_orders' && p.title === callsignEntry.platoon)
-                if (parentPage) {
+                // Auto-nest: find or create the parent PL page, then insert the callsign in
+                // predefined order beneath it.
+                let parentId = findPageIdByTitle(callsignEntry.platoon)
+
+                if (!parentId) {
+                    // Parent PL page doesn't exist yet — create it first in this same transaction
+                    parentId = crypto.randomUUID().replace(/-/g, '').slice(0, 8)
+                    const parentPmeta = ydoc.getMap<string>('pmeta-' + parentId)
+                    parentPmeta.set('title', callsignEntry.platoon)
+                    parentPmeta.set('isMain', 'false')
+                    parentPmeta.set('pageType', 'headerOnly' in callsignEntry && callsignEntry.headerOnly ? 'header_only' : 'staff_orders')
+                    parentPmeta.set('pageColor', callsignEntry.color)
+                    // Insert after the previous PL block or after HQ Orders
                     const arr = pageOrder.toArray()
-                    const parentIdx = arr.indexOf(parentPage.id)
-                    // Find existing callsign siblings (staff_orders pages with parentId pointing to same PLT)
-                    const predefinedCallsigns = callsignEntry.callsigns as readonly string[]
-                    const newCallsignOrder = predefinedCallsigns.indexOf(title as string)
-                    // Find the insert position: after the parent and any siblings with lower order
-                    let insertIdx = parentIdx + 1
-                    for (let i = parentIdx + 1; i < arr.length; i++) {
-                        const siblingId = arr[i]
-                        const siblingMeta = ydoc.getMap<string>('pmeta-' + siblingId)
-                        if (siblingMeta.get('parentId') !== parentPage.id) break
-                        // It's a sibling — check if it should come before the new one
-                        const siblingTitle = siblingMeta.get('title') || ''
-                        const siblingOrder = predefinedCallsigns.indexOf(siblingTitle)
-                        if (siblingOrder === -1 || siblingOrder < newCallsignOrder) {
-                            insertIdx = i + 1
-                        } else {
-                            break
+                    // Find the last page of the preceding PL group (or after HQ Orders)
+                    const plIdx = PLATOON_CALLSIGNS.findIndex(p => p.platoon === callsignEntry.platoon)
+                    let insertAfter = -1
+                    if (plIdx > 0) {
+                        const prevPlatoon = PLATOON_CALLSIGNS[plIdx - 1].platoon
+                        const prevPlatoonId = arr.find(pid => ydoc.getMap<string>('pmeta-' + pid).get('title') === prevPlatoon)
+                        if (prevPlatoonId) {
+                            const prevIdx = arr.indexOf(prevPlatoonId)
+                            // Skip past all children of the previous PL page
+                            insertAfter = prevIdx
+                            for (let i = prevIdx + 1; i < arr.length; i++) {
+                                if (ydoc.getMap<string>('pmeta-' + arr[i]).get('parentId') === prevPlatoonId) {
+                                    insertAfter = i
+                                } else {
+                                    break
+                                }
+                            }
                         }
                     }
-                    pageOrder.insert(insertIdx, [id])
-                    const pmeta = ydoc.getMap<string>('pmeta-' + id)
-                    pmeta.set('title', defaultTitle)
-                    pmeta.set('isMain', 'false')
-                    pmeta.set('pageType', type)
-                    pmeta.set('pageColor', callsignEntry.color)
-                    pmeta.set('parentId', parentPage.id)
-                } else {
-                    // Parent PLT page not found — append normally
-                    pageOrder.push([id])
-                    const pmeta = ydoc.getMap<string>('pmeta-' + id)
-                    pmeta.set('title', defaultTitle)
-                    pmeta.set('isMain', 'false')
-                    pmeta.set('pageType', type)
-                    pmeta.set('pageColor', callsignEntry.color)
+                    if (insertAfter === -1) {
+                        // Insert after HQ Orders (main page)
+                        const mainIdx = arr.indexOf('main')
+                        insertAfter = mainIdx >= 0 ? mainIdx : arr.length - 1
+                    }
+                    pageOrder.insert(insertAfter + 1, [parentId])
                 }
+
+                const arr = pageOrder.toArray()
+                const parentIdx = arr.indexOf(parentId)
+                // Find existing callsign siblings (pages with parentId pointing to same PL)
+                const predefinedCallsigns = callsignEntry.callsigns as readonly string[]
+                const newCallsignOrder = predefinedCallsigns.indexOf(title as string)
+                // Find the insert position: after the parent and any siblings with lower order
+                let insertIdx = parentIdx + 1
+                for (let i = parentIdx + 1; i < arr.length; i++) {
+                    const siblingMeta = ydoc.getMap<string>('pmeta-' + arr[i])
+                    if (siblingMeta.get('parentId') !== parentId) break
+                    const siblingTitle = siblingMeta.get('title') || ''
+                    const siblingOrder = predefinedCallsigns.indexOf(siblingTitle)
+                    if (siblingOrder === -1 || siblingOrder < newCallsignOrder) {
+                        insertIdx = i + 1
+                    } else {
+                        break
+                    }
+                }
+                pageOrder.insert(insertIdx, [id])
+                const pmeta = ydoc.getMap<string>('pmeta-' + id)
+                pmeta.set('title', defaultTitle)
+                pmeta.set('isMain', 'false')
+                pmeta.set('pageType', type)
+                pmeta.set('pageColor', callsignEntry.color)
+                pmeta.set('parentId', parentId)
+
+            } else if (platoonEntry) {
+                // Top-level PL Orders page — insert after the preceding PL block or after HQ Orders
+                const arr = pageOrder.toArray()
+                const plIdx = PLATOON_CALLSIGNS.findIndex(p => p.platoon === title)
+                let insertAfter = -1
+                if (plIdx > 0) {
+                    const prevPlatoon = PLATOON_CALLSIGNS[plIdx - 1].platoon
+                    const prevPlatoonId = arr.find(pid => ydoc.getMap<string>('pmeta-' + pid).get('title') === prevPlatoon)
+                    if (prevPlatoonId) {
+                        const prevIdx = arr.indexOf(prevPlatoonId)
+                        insertAfter = prevIdx
+                        for (let i = prevIdx + 1; i < arr.length; i++) {
+                            if (ydoc.getMap<string>('pmeta-' + arr[i]).get('parentId') === prevPlatoonId) {
+                                insertAfter = i
+                            } else {
+                                break
+                            }
+                        }
+                    }
+                }
+                if (insertAfter === -1) {
+                    const mainIdx = arr.indexOf('main')
+                    insertAfter = mainIdx >= 0 ? mainIdx : arr.length - 1
+                }
+                pageOrder.insert(insertAfter + 1, [id])
+                const pmeta = ydoc.getMap<string>('pmeta-' + id)
+                pmeta.set('title', defaultTitle)
+                pmeta.set('isMain', 'false')
+                // 3 PL Orders is header_only (no content, container only)
+                pmeta.set('pageType', 'headerOnly' in platoonEntry && platoonEntry.headerOnly ? 'header_only' : type)
+                pmeta.set('pageColor', platoonEntry.color)
+
             } else {
                 pageOrder.push([id])
                 const pmeta = ydoc.getMap<string>('pmeta-' + id)
@@ -356,7 +440,21 @@ export default function PageSidebar({ ydoc, activePage, onSelectPage, themeColor
             }
         })
         closeTypeModal()
-        if (type !== 'separator') {
+
+        // For staff_orders pages, open the import modal and pre-select the correct source.
+        // Search the Y.js pageOrder directly since `pages` state may not have updated yet
+        // (the parent PL page might have just been created in the same transaction).
+        if (type === 'staff_orders' && preSelectTitle) {
+            const pageOrder = ydoc.getArray<string>('pageOrder')
+            const preSelectId = pageOrder.toArray().find(pid => {
+                return ydoc.getMap<string>('pmeta-' + pid).get('title') === preSelectTitle
+            }) ?? ''
+            setTimeout(() => {
+                setImportTargetId(id)
+                setImportSourceId(preSelectId)
+                setImportSelected(new Set())
+            }, 50)
+        } else if (type !== 'separator') {
             setTimeout(() => {
                 onSelectPage(id)
                 if (type === 'orders') {
@@ -452,6 +550,7 @@ export default function PageSidebar({ ydoc, activePage, onSelectPage, themeColor
 
     function clearDrag() {
         setDragSrcId(null)
+        setDragSrcParentId(null)
         setDragInsertIdx(null)
         setDragNestTargetId(null)
     }
@@ -468,13 +567,33 @@ export default function PageSidebar({ ydoc, activePage, onSelectPage, themeColor
                 // The insert index counts positions in the list as it stands;
                 // movePage removes first, so everything after the source shifts
                 // up by one.
-                const to = from < dragInsertIdx ? dragInsertIdx - 1 : dragInsertIdx
-                // Dropping onto the top-level insert line is also how a nested
-                // page gets out again — the line is drawn at the top level, so
-                // that is where it lands. It was otherwise a one-way trip:
-                // nothing else in this rail ever called unnestPage.
-                if (pages[from].parentId) unnestPage(srcId)
-                movePage(from, Math.max(0, to))
+                let to = from < dragInsertIdx ? dragInsertIdx - 1 : dragInsertIdx
+
+                const srcPage = pages[from]
+                if (srcPage.parentId) {
+                    // Keep children within their parent's range — clamp the drop
+                    // index to the contiguous block of siblings with the same parentId.
+                    const parentId = srcPage.parentId
+                    const siblingIndices = pages
+                        .map((p, i) => ({ p, i }))
+                        .filter(({ p }) => p.parentId === parentId)
+                        .map(({ i }) => i)
+                    if (siblingIndices.length > 0) {
+                        const minSib = siblingIndices[0]
+                        const maxSib = siblingIndices[siblingIndices.length - 1]
+                        to = Math.max(minSib, Math.min(maxSib, to))
+                    }
+                    // Re-check: dropping onto the top-level insert line is only valid
+                    // for top-level pages; a nested page stays nested.
+                    movePage(from, Math.max(0, to))
+                } else {
+                    // Dropping onto the top-level insert line is also how a nested
+                    // page gets out again — the line is drawn at the top level, so
+                    // that is where it lands. It was otherwise a one-way trip:
+                    // nothing else in this rail ever called unnestPage.
+                    if (srcPage.parentId) unnestPage(srcId)
+                    movePage(from, Math.max(0, to))
+                }
             }
         }
         clearDrag()
@@ -487,6 +606,7 @@ export default function PageSidebar({ ydoc, activePage, onSelectPage, themeColor
             draggable: true,
             onDragStart: (e: React.DragEvent) => {
                 setDragSrcId(page.id)
+                setDragSrcParentId(page.parentId ?? null)
                 e.dataTransfer.effectAllowed = 'move'
                 // Firefox will not start a drag at all without data on the transfer.
                 e.dataTransfer.setData('text/plain', page.id)
@@ -873,6 +993,18 @@ export default function PageSidebar({ ydoc, activePage, onSelectPage, themeColor
                     : 'var(--acc)'
 
                 const isNestTarget = dragNestTargetId === page.id
+                const isHeaderOnly = page.pageType === 'header_only'
+                // Is this the parent of the page currently being dragged?
+                const isDraggedChildParent = dragSrcParentId === page.id
+                // Is this page hidden because its header_only parent is collapsed?
+                const isCollapsed = page.parentId
+                    ? (() => {
+                        const parent = pages.find(p => p.id === page.parentId)
+                        return parent?.pageType === 'header_only' && collapsedParents.has(parent.id)
+                    })()
+                    : false
+
+                if (isCollapsed) return null
 
                 return (
                     <div
@@ -880,6 +1012,7 @@ export default function PageSidebar({ ydoc, activePage, onSelectPage, themeColor
                         style={{
                             position: 'relative',
                             ...(page.parentId ? { paddingLeft: 14, marginLeft: 10, borderLeft: '1px solid var(--line)' } : null),
+                            ...(isDraggedChildParent ? { outline: '2px solid #db001d', outlineOffset: -1 } : null),
                         }}
                     >
                     {/* Absolutely positioned, so drawing it never moves the row
@@ -887,8 +1020,20 @@ export default function PageSidebar({ ydoc, activePage, onSelectPage, themeColor
                     {showInsertAt(idx) && insertLine('top')}
                     {idx === pages.length - 1 && showInsertAt(pages.length) && insertLine('bottom')}
                     <div
-                        {...dragPropsFor(idx, page, true)}
-                        onClick={() => { if (!isRenaming) onSelectPage(page.id) }}
+                        {...dragPropsFor(idx, page, !isHeaderOnly)}
+                        onClick={() => {
+                            if (isRenaming) return
+                            if (isHeaderOnly) {
+                                // Toggle collapsed state — do not navigate
+                                setCollapsedParents(prev => {
+                                    const next = new Set(prev)
+                                    next.has(page.id) ? next.delete(page.id) : next.add(page.id)
+                                    return next
+                                })
+                                return
+                            }
+                            onSelectPage(page.id)
+                        }}
                         onMouseEnter={() => setHoveredRowId(page.id)}
                         onMouseLeave={() => setHoveredRowId(null)}
                         style={{
@@ -897,12 +1042,12 @@ export default function PageSidebar({ ydoc, activePage, onSelectPage, themeColor
                             background: isNestTarget ? 'var(--s3)' : isActive ? 'var(--s2)' : 'transparent',
                             borderLeft: (isNestTarget || isActive) ? '2px solid var(--acc)' : '2px solid transparent',
                             opacity: dragSrcId === page.id ? 0.4 : 1,
-                            cursor: 'pointer',
+                            cursor: isHeaderOnly ? 'default' : 'pointer',
                             transition: 'background 0.1s, opacity 0.1s',
                         }}
                     >
                         <DragIndicator style={{ fontSize: 13, flexShrink: 0, color: 'var(--ink-3)', opacity: isRowHovered ? 0.5 : 0, cursor: 'grab', transition: 'opacity 0.12s' }} />
-                        <span style={{ width: 5, height: 5, flexShrink: 0, background: dotColor }} />
+                        <span style={{ width: 5, height: 5, flexShrink: 0, background: dotColor, opacity: isHeaderOnly ? 0.5 : 1 }} />
 
                         {isRenaming ? (
                             <input
@@ -935,11 +1080,18 @@ export default function PageSidebar({ ydoc, activePage, onSelectPage, themeColor
                                     fontSize: 12.5, fontWeight: isActive ? 700 : 500,
                                     color: isActive ? 'var(--ink)' : 'var(--ink-2)',
                                     overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                                    fontStyle: isHeaderOnly ? 'italic' : undefined,
+                                    opacity: isHeaderOnly ? 0.75 : undefined,
                                 }}
-                                onDoubleClick={e => { e.stopPropagation(); startRename(page.id, page.title) }}
-                                title={`${page.title}${page.pageType === 'intel' ? ' (Intel Package)' : page.pageType === 'zeus' ? ' (Zeus Notes — J6 only)' : page.pageType === 'ocap' ? ' (OCAP)' : page.pageType === 'intel_report' ? ' (Intelligence Report)' : page.pageType === 'doctrine' ? ' (Enemy Doctrine)' : page.pageType === 'aar' ? ' (After Action Report)' : page.pageType === 'staff_orders' ? ' (Staff Orders)' : ''} (double-click to rename)`}
+                                onDoubleClick={e => { e.stopPropagation(); if (!isHeaderOnly) startRename(page.id, page.title) }}
+                                title={`${page.title}${isHeaderOnly ? ' (container — click to expand/collapse)' : page.pageType === 'intel' ? ' (Intel Package)' : page.pageType === 'zeus' ? ' (Zeus Notes — J6 only)' : page.pageType === 'ocap' ? ' (OCAP)' : page.pageType === 'intel_report' ? ' (Intelligence Report)' : page.pageType === 'doctrine' ? ' (Enemy Doctrine)' : page.pageType === 'aar' ? ' (After Action Report)' : page.pageType === 'staff_orders' ? ' (Staff Orders)' : ''}${!isHeaderOnly ? ' (double-click to rename)' : ''}`}
                             >
                                 {page.title}
+                                {isHeaderOnly && (
+                                    <span style={{ marginLeft: 4, fontSize: 10, opacity: 0.5 }}>
+                                        {collapsedParents.has(page.id) ? '▶' : '▼'}
+                                    </span>
+                                )}
                             </span>
                         )}
 
