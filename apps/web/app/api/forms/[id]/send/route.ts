@@ -61,7 +61,11 @@ export async function POST(req: NextRequest, { params }: Ctx) {
 
     // Build Discord embed for DMs
     const dmTitle = form.discordMessage?.title ?? `A new form has been sent to you: ${form.title}`
-    const dmBody = form.discordMessage?.body ?? 'Please complete the form at the link below.'
+    let dmBody = form.discordMessage?.body ?? 'Please complete the form at the link below.'
+    if (form.discordMessage?.completeBy) {
+        const unix = Math.floor(new Date(form.discordMessage.completeBy).getTime() / 1000)
+        dmBody = `${dmBody}\n**Complete by:** <t:${unix}:F>`
+    }
     const embed: DiscordEmbed = {
         title: dmTitle,
         description: dmBody,

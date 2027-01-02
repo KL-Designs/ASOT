@@ -3,6 +3,13 @@ type FormQuestionType =
     | 'multiple_choice' | 'checkboxes' | 'dropdown'
     | 'scale' | 'date' | 'time' | 'section_header'
 
+/** Where a specific answer option routes the respondent. */
+type FormPathwayTarget =
+    | 'next_question'
+    | 'next_page'
+    | { questionId: string }
+    | { pageId: string }
+
 interface FormQuestion {
     id: string
     type: FormQuestionType
@@ -10,11 +17,16 @@ interface FormQuestion {
     description?: string
     required: boolean
     options?: string[]           // for multiple_choice, checkboxes, dropdown
+    /** Per-option pathway config. Key is the option value (string index matches options[]). */
+    optionPathways?: Record<string, FormPathwayTarget>
+    /** When true, each answer option exposes a "Goes to:" routing dropdown in the builder. */
+    pathwayEnabled?: boolean
     scaleMin?: number            // for scale (default 1)
     scaleMax?: number            // for scale (default 5)
     scaleMinLabel?: string
     scaleMaxLabel?: string
     resultsHidden?: boolean      // if true, results for this question are J4-only
+    /** @deprecated Use pathwayEnabled + optionPathways instead. */
     conditionalLogic?: {
         showIf?: {
             questionId: string
@@ -57,6 +69,8 @@ interface SiteForm {
     discordMessage?: {
         title: string
         body: string
+        /** ISO datetime string. When set, a "Complete by: <t:UNIX:F>" line is appended to the DM. */
+        completeBy?: string
     }
 }
 
