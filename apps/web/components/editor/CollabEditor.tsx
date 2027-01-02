@@ -158,6 +158,18 @@ export default function CollabEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [documentId, ydoc])
 
+    // Fetch the viewer's ORBAT callsign once — only needed in read-only mode.
+    const [viewerCallsign, setViewerCallsign] = useState<string | null>(null)
+    useEffect(() => {
+        if (!readOnly) return
+        fetch('/api/me/orbat')
+            .then(r => r.ok ? r.json() : null)
+            .then((entry: { section?: string } | null) => {
+                setViewerCallsign(entry?.section ?? null)
+            })
+            .catch(() => { /* non-fatal — highlights just won't show */ })
+    }, [readOnly])
+
     if (!ready) {
         // Token-only, full-bleed "connecting" state (visual-fixes FIX 5) —
         // fills CollabEditor's own root exactly the way the ready-state
@@ -199,18 +211,6 @@ export default function CollabEditor({
             </div>
         )
     }
-
-    // Fetch the viewer's ORBAT callsign once — only needed in read-only mode.
-    const [viewerCallsign, setViewerCallsign] = useState<string | null>(null)
-    useEffect(() => {
-        if (!readOnly) return
-        fetch('/api/me/orbat')
-            .then(r => r.ok ? r.json() : null)
-            .then((entry: { section?: string } | null) => {
-                setViewerCallsign(entry?.section ?? null)
-            })
-            .catch(() => { /* non-fatal — highlights just won't show */ })
-    }, [readOnly])
 
     return (
         <ActiveEditor
