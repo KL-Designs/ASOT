@@ -70,11 +70,17 @@ const sectionLabel: React.CSSProperties = {
 
 // ── Types ───────────────────────────────────────────────────────────────────
 
+interface FormPageSerialized {
+    id: string
+    title?: string
+    questions: FormQuestion[]
+}
+
 interface FormSerialized {
     _id: string
     title: string
     description?: string
-    questions: FormQuestion[]
+    pages: FormPageSerialized[]
     createdBy: string
     createdAt: string
     updatedAt: string
@@ -91,6 +97,7 @@ interface FormSerialized {
     targetRoles?: string[]
     closedAt?: string | null
     responseCount: number
+    discordMessage?: { title: string; body: string }
 }
 
 type QuestionType = FormQuestionType
@@ -119,6 +126,16 @@ const QUESTION_TYPE_ICONS: Record<QuestionType, string> = {
     section_header:  '—',
 }
 
+// ── Option presets ───────────────────────────────────────────────────────────
+
+const OPTION_PRESETS: { label: string; options: string[] }[] = [
+    { label: 'Yes / No', options: ['Yes', 'No'] },
+    { label: 'Yes / No / Maybe', options: ['Yes', 'No', 'Maybe'] },
+    { label: 'Agree / Disagree', options: ['Agree', 'Disagree'] },
+    { label: '5-point Likert', options: ['Strongly Agree', 'Agree', 'Neutral', 'Disagree', 'Strongly Disagree'] },
+    { label: '1 – 5', options: ['1', '2', '3', '4', '5'] },
+]
+
 function newQuestion(type: QuestionType): FormQuestion {
     return {
         id: Math.random().toString(36).slice(2),
@@ -131,12 +148,254 @@ function newQuestion(type: QuestionType): FormQuestion {
     }
 }
 
+function newPage(): FormPageSerialized {
+    return { id: Math.random().toString(36).slice(2), title: undefined, questions: [] }
+}
+
+/** Normalise API response to always have `pages`. Old docs may have only `questions`. */
+function normalisePagesFromApi(data: Record<string, unknown>): FormPageSerialized[] {
+    if (Array.isArray(data.pages) && data.pages.length > 0) return data.pages as FormPageSerialized[]
+    if (Array.isArray(data.questions)) return [{ id: 'page_1', title: undefined, questions: data.questions as FormQuestion[] }]
+    return [{ id: 'page_1', title: undefined, questions: [] }]
+}
+
+// ── Discord role picker ──────────────────────────────────────────────────────
+
+interface DiscordRole { id: string; name: string; color?: number }
+
+function RolePicker({ selectedIds, onChange }: { selectedIds: string[]; onChange: (ids: string[]) => void }) {
+    const [roles, setRoles] = useState<DiscordRole[]>([])
+    const [loading, setLoading] = useState(true)
+    const [search, setSearch] = useState('')
+
+    useEffect(() => {
+        fetch('/api/admin/guild-roles')
+            .then(r => r.json())
+            .then(d => setRoles(Array.isArray(d) ? d : (d.roles ?? [])))
+            .catch(() => {})
+            .finally(() => setLoading(false))
+    }, [])
+
+    const filtered = roles.filter(r => r.name.toLowerCase().includes(search.toLowerCase()))
+
+    function toggle(id: string) {
+        onChange(selectedIds.includes(id) ? selectedIds.filter(x => x !== id) : [...selectedIds, id])
+    }
+
+    return (
+        <div style={{ border: '1px solid rgba(219,0,29,0.18)', padding: 10, marginTop: 8, background: 'rgba(0,0,0,0.15)' }}>
+            <input
+                style={{ ...inputStyle, marginBottom: 8 }}
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+                placeholder='Search roles…'
+            />
+            {loading && <div style={{ fontSize: '0.72rem', color: 'rgba(237,237,237,0.4)' }}>Loading roles…</div>}
+            <div style={{ maxHeight: 180, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 2 }}>
+                {filtered.map(role => (
+                    <label key={role.id} style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: '0.76rem', color: 'rgba(237,237,237,0.75)', padding: '3px 4px' }}>
+                        <input
+                            type='checkbox'
+                            checked={selectedIds.includes(role.id)}
+                            onChange={() => toggle(role.id)}
+                            style={{ accentColor: RED }}
+                        />
+                        {role.color ? (
+                            <span style={{ width: 8, height: 8, borderRadius: '50%', background: `#${role.color.toString(16).padStart(6, '0')}`, flexShrink: 0 }} />
+                        ) : null}
+                        {role.name}
+                    </label>
+                ))}
+                {!loading && filtered.length === 0 && (
+                    <div style={{ fontSize: '0.72rem', color: 'rgba(237,237,237,0.3)', padding: 4 }}>No roles found.</div>
+                )}
+            </div>
+        </div>
+    )
+}
+
+// ── Discord message panel ────────────────────────────────────────────────────
+
+function DiscordMessagePanel({
+    value,
+    formTitle,
+    onChange,
+}: {
+    value: { title: string; body: string } | undefined
+    formTitle: string
+    onChange: (v: { title: string; body: string } | undefined) => void
+}) {
+    const [open, setOpen] = useState(false)
+    const [enabled, setEnabled] = useState(!!value)
+    const title = value?.title ?? ''
+    const body = value?.body ?? ''
+
+    function handleEnable(checked: boolean) {
+        setEnabled(checked)
+        if (checked) {
+            onChange({ title: `A new form has been sent to you: ${formTitle}`, body: 'Please complete the form at the link below.' })
+        } else {
+            onChange(undefined)
+        }
+    }
+
+    const previewTitle = title || `A new form has been sent to you: ${formTitle}`
+    const previewBody = body || 'Please complete the form at the link below.'
+
+    return (
+        <div style={{ border: '1px solid rgba(237,237,237,0.1)', background: 'rgba(0,0,0,0.2)' }}>
+            <button
+                onClick={() => setOpen(o => !o)}
+                style={{
+                    width: '100%', background: 'none', border: 'none', color: 'rgba(237,237,237,0.7)',
+                    padding: '10px 14px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                    fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase',
+                }}
+            >
+                Discord DM Message {open ? '▴' : '▾'}
+            </button>
+
+            {open && (
+                <div style={{ padding: '12px 14px 16px', display: 'flex', flexDirection: 'column', gap: 12 }}>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: '0.76rem', color: 'rgba(237,237,237,0.7)' }}>
+                        <input
+                            type='checkbox'
+                            checked={enabled}
+                            onChange={e => handleEnable(e.target.checked)}
+                            style={{ accentColor: RED }}
+                        />
+                        Customise Discord DM message
+                    </label>
+
+                    {enabled && (
+                        <>
+                            <div>
+                                <div style={sectionLabel}>DM Title</div>
+                                <input
+                                    style={inputStyle}
+                                    value={title}
+                                    onChange={e => onChange({ title: e.target.value, body })}
+                                    placeholder={`A new form has been sent to you: ${formTitle}`}
+                                />
+                            </div>
+                            <div>
+                                <div style={sectionLabel}>DM Body</div>
+                                <textarea
+                                    style={textareaStyle}
+                                    value={body}
+                                    onChange={e => onChange({ title, body: e.target.value })}
+                                    placeholder='Please complete the form at the link below.'
+                                />
+                            </div>
+
+                            {/* Embed preview */}
+                            <div style={{ borderLeft: '4px solid #db001d', background: 'rgba(30,30,40,0.8)', padding: '10px 14px', borderRadius: 2 }}>
+                                <div style={{ fontSize: '0.6rem', letterSpacing: '0.12em', textTransform: 'uppercase', color: 'rgba(237,237,237,0.35)', marginBottom: 6 }}>Preview</div>
+                                <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#ededed', marginBottom: 4 }}>{previewTitle}</div>
+                                <div style={{ fontSize: '0.76rem', color: 'rgba(237,237,237,0.65)', whiteSpace: 'pre-wrap' }}>{previewBody}</div>
+                                <div style={{ marginTop: 8, fontSize: '0.72rem', color: 'rgba(93,170,255,0.9)', textDecoration: 'underline', cursor: 'default' }}>Complete Form</div>
+                                <div style={{ fontSize: '0.6rem', color: 'rgba(237,237,237,0.25)', marginTop: 6 }}>ASOT Dashboard</div>
+                            </div>
+                        </>
+                    )}
+                </div>
+            )}
+        </div>
+    )
+}
+
+// ── Conditional logic row ────────────────────────────────────────────────────
+
+function ConditionalRow({
+    question,
+    allQuestions,
+    onChange,
+}: {
+    question: FormQuestion
+    allQuestions: FormQuestion[]
+    onChange: (q: FormQuestion) => void
+}) {
+    const logic = question.conditionalLogic
+    const hasCondition = !!logic?.showIf
+
+    function setCondition(enabled: boolean) {
+        if (!enabled) {
+            onChange({ ...question, conditionalLogic: undefined })
+        } else {
+            const firstOther = allQuestions.find(q => q.id !== question.id && q.type !== 'section_header')
+            onChange({
+                ...question,
+                conditionalLogic: {
+                    showIf: {
+                        questionId: firstOther?.id ?? '',
+                        operator: 'equals',
+                        value: '',
+                    },
+                },
+            })
+        }
+    }
+
+    function patchShowIf(patch: Partial<NonNullable<NonNullable<FormQuestion['conditionalLogic']>['showIf']>>) {
+        if (!logic?.showIf) return
+        onChange({ ...question, conditionalLogic: { showIf: { ...logic.showIf, ...patch } } })
+    }
+
+    const otherQuestions = allQuestions.filter(q => q.id !== question.id && q.type !== 'section_header')
+
+    return (
+        <div style={{ marginTop: 8, paddingTop: 8, borderTop: `1px solid ${LINE}` }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: '0.72rem', color: 'rgba(237,237,237,0.55)' }}>
+                <input
+                    type='checkbox'
+                    checked={hasCondition}
+                    onChange={e => setCondition(e.target.checked)}
+                    style={{ accentColor: RED }}
+                />
+                Show conditionally
+            </label>
+
+            {hasCondition && logic?.showIf && (
+                <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                    <span style={{ fontSize: '0.68rem', color: 'rgba(237,237,237,0.4)' }}>Show if</span>
+                    <select
+                        style={{ ...inputStyle, width: 'auto', flex: '1 1 140px' }}
+                        value={logic.showIf.questionId}
+                        onChange={e => patchShowIf({ questionId: e.target.value })}
+                    >
+                        <option value=''>— pick question —</option>
+                        {otherQuestions.map(q => (
+                            <option key={q.id} value={q.id}>{q.title || `(untitled: ${q.type})`}</option>
+                        ))}
+                    </select>
+                    <select
+                        style={{ ...inputStyle, width: 'auto', flex: '0 0 auto' }}
+                        value={logic.showIf.operator}
+                        onChange={e => patchShowIf({ operator: e.target.value as 'equals' | 'not_equals' | 'contains' })}
+                    >
+                        <option value='equals'>equals</option>
+                        <option value='not_equals'>does not equal</option>
+                        <option value='contains'>contains</option>
+                    </select>
+                    <input
+                        style={{ ...inputStyle, flex: '1 1 100px' }}
+                        value={logic.showIf.value}
+                        onChange={e => patchShowIf({ value: e.target.value })}
+                        placeholder='value…'
+                    />
+                </div>
+            )}
+        </div>
+    )
+}
+
 // ── Question editor ─────────────────────────────────────────────────────────
 
 function QuestionEditor({
     question,
     index,
     total,
+    allQuestions,
     onChange,
     onDelete,
     onMoveUp,
@@ -145,6 +404,7 @@ function QuestionEditor({
     question: FormQuestion
     index: number
     total: number
+    allQuestions: FormQuestion[]
     onChange: (q: FormQuestion) => void
     onDelete: () => void
     onMoveUp: () => void
@@ -169,6 +429,15 @@ function QuestionEditor({
         opts.splice(i, 1)
         set({ options: opts })
     }
+
+    function applyPreset(preset: typeof OPTION_PRESETS[number]) {
+        const currentOpts = question.options ?? []
+        const isCustom = currentOpts.some(o => !['Option 1', 'Option 2', 'Option 3'].includes(o))
+        if (isCustom && !confirm(`Replace current options with "${preset.label}"?`)) return
+        set({ options: [...preset.options] })
+    }
+
+    const isChoiceType = question.type === 'multiple_choice' || question.type === 'checkboxes' || question.type === 'dropdown'
 
     return (
         <div style={{
@@ -217,9 +486,24 @@ function QuestionEditor({
             </div>
 
             {/* Options for choice types */}
-            {(question.type === 'multiple_choice' || question.type === 'checkboxes' || question.type === 'dropdown') && (
+            {isChoiceType && (
                 <div style={{ marginBottom: 10 }}>
                     <div style={sectionLabel}>Options</div>
+
+                    {/* Preset buttons */}
+                    <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginBottom: 8 }}>
+                        {OPTION_PRESETS.map(preset => (
+                            <button
+                                key={preset.label}
+                                onClick={() => applyPreset(preset)}
+                                style={{ ...btnGhost, padding: '3px 9px', fontSize: '0.62rem', letterSpacing: '0.06em' }}
+                                title={preset.options.join(' / ')}
+                            >
+                                {preset.label}
+                            </button>
+                        ))}
+                    </div>
+
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                         {(question.options ?? []).map((opt, i) => (
                             <div key={i} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
@@ -308,6 +592,161 @@ function QuestionEditor({
                     </label>
                 </div>
             )}
+
+            {/* Conditional logic */}
+            {question.type !== 'section_header' && (
+                <ConditionalRow
+                    question={question}
+                    allQuestions={allQuestions}
+                    onChange={onChange}
+                />
+            )}
+        </div>
+    )
+}
+
+// ── Add question menu ────────────────────────────────────────────────────────
+
+function AddQuestionMenu({ onAdd }: { onAdd: (type: QuestionType) => void }) {
+    const [show, setShow] = useState(false)
+    return (
+        <div style={{ position: 'relative', marginTop: 8 }}>
+            <button onClick={() => setShow(m => !m)} style={{ ...btnGhost, fontSize: '0.72rem' }}>
+                + Add Question
+            </button>
+            {show && (
+                <div style={{
+                    position: 'absolute', top: '100%', left: 0, zIndex: 100,
+                    background: '#1a1a1a', border: '1px solid rgba(219,0,29,0.3)',
+                    minWidth: 200, marginTop: 4,
+                }}>
+                    {(Object.keys(QUESTION_TYPE_LABELS) as QuestionType[]).map(t => (
+                        <button
+                            key={t}
+                            onClick={() => { onAdd(t); setShow(false) }}
+                            style={{
+                                display: 'block', width: '100%', textAlign: 'left',
+                                padding: '8px 14px', background: 'none',
+                                border: 'none', borderBottom: '1px solid rgba(255,255,255,0.05)',
+                                color: '#ededed', cursor: 'pointer', fontSize: '0.76rem',
+                            }}
+                            onMouseEnter={e => (e.currentTarget.style.background = 'rgba(219,0,29,0.12)')}
+                            onMouseLeave={e => (e.currentTarget.style.background = 'none')}
+                        >
+                            <span style={{ marginRight: 8, opacity: 0.5 }}>{QUESTION_TYPE_ICONS[t]}</span>
+                            {QUESTION_TYPE_LABELS[t]}
+                        </button>
+                    ))}
+                </div>
+            )}
+        </div>
+    )
+}
+
+// ── Page editor ──────────────────────────────────────────────────────────────
+
+function PageEditor({
+    page,
+    pageIndex,
+    totalPages,
+    allQuestions,
+    onChange,
+    onDelete,
+    onMoveUp,
+    onMoveDown,
+}: {
+    page: FormPageSerialized
+    pageIndex: number
+    totalPages: number
+    allQuestions: FormQuestion[]
+    onChange: (p: FormPageSerialized) => void
+    onDelete: () => void
+    onMoveUp: () => void
+    onMoveDown: () => void
+}) {
+    const [collapsed, setCollapsed] = useState(false)
+
+    function updateQuestion(i: number, q: FormQuestion) {
+        const qs = [...page.questions]
+        qs[i] = q
+        onChange({ ...page, questions: qs })
+    }
+
+    function deleteQuestion(i: number) {
+        onChange({ ...page, questions: page.questions.filter((_, idx) => idx !== i) })
+    }
+
+    function moveQuestion(i: number, dir: -1 | 1) {
+        const qs = [...page.questions]
+        const j = i + dir
+        if (j < 0 || j >= qs.length) return;
+        [qs[i], qs[j]] = [qs[j], qs[i]]
+        onChange({ ...page, questions: qs })
+    }
+
+    function addQuestion(type: QuestionType) {
+        onChange({ ...page, questions: [...page.questions, newQuestion(type)] })
+    }
+
+    return (
+        <div style={{ border: '1px solid rgba(219,0,29,0.3)', background: 'rgba(0,0,0,0.12)' }}>
+            {/* Page header */}
+            <div style={{
+                display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px',
+                background: 'rgba(219,0,29,0.07)', borderBottom: collapsed ? 'none' : '1px solid rgba(219,0,29,0.18)',
+            }}>
+                <span style={{ fontSize: '0.58rem', fontWeight: 700, letterSpacing: '0.15em', textTransform: 'uppercase', color: 'rgba(219,0,29,0.7)', minWidth: 20 }}>
+                    P{pageIndex + 1}
+                </span>
+                {totalPages > 1 ? (
+                    <input
+                        style={{ ...inputStyle, flex: 1, padding: '4px 8px', fontSize: '0.76rem' }}
+                        value={page.title ?? ''}
+                        onChange={e => onChange({ ...page, title: e.target.value || undefined })}
+                        placeholder={`Page ${pageIndex + 1} title (optional)…`}
+                    />
+                ) : (
+                    <span style={{ flex: 1, fontSize: '0.72rem', color: 'rgba(237,237,237,0.4)' }}>
+                        {page.questions.length} question{page.questions.length !== 1 ? 's' : ''}
+                    </span>
+                )}
+                <button onClick={() => setCollapsed(c => !c)} style={{ ...btnGhost, padding: '3px 8px', fontSize: '0.65rem' }}>
+                    {collapsed ? '▾' : '▴'}
+                </button>
+                {totalPages > 1 && (
+                    <>
+                        <button onClick={onMoveUp} disabled={pageIndex === 0} style={{ ...btnGhost, padding: '3px 8px', opacity: pageIndex === 0 ? 0.3 : 1 }}>▲</button>
+                        <button onClick={onMoveDown} disabled={pageIndex === totalPages - 1} style={{ ...btnGhost, padding: '3px 8px', opacity: pageIndex === totalPages - 1 ? 0.3 : 1 }}>▼</button>
+                        <button onClick={onDelete} style={{ ...btnDanger, padding: '3px 10px' }}>✕ Page</button>
+                    </>
+                )}
+            </div>
+
+            {!collapsed && (
+                <div style={{ padding: '12px 14px' }}>
+                    {page.questions.length === 0 && (
+                        <div style={{ fontSize: '0.72rem', color: 'rgba(237,237,237,0.25)', fontStyle: 'italic', padding: '8px 0' }}>
+                            No questions on this page yet.
+                        </div>
+                    )}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                        {page.questions.map((q, i) => (
+                            <QuestionEditor
+                                key={q.id}
+                                question={q}
+                                index={i}
+                                total={page.questions.length}
+                                allQuestions={allQuestions}
+                                onChange={nq => updateQuestion(i, nq)}
+                                onDelete={() => deleteQuestion(i)}
+                                onMoveUp={() => moveQuestion(i, -1)}
+                                onMoveDown={() => moveQuestion(i, 1)}
+                            />
+                        ))}
+                    </div>
+                    <AddQuestionMenu onAdd={addQuestion} />
+                </div>
+            )}
         </div>
     )
 }
@@ -316,14 +755,18 @@ function QuestionEditor({
 
 function SettingsPanel({
     form,
+    formTitle,
     onChange,
 }: {
     form: Partial<FormSerialized>
+    formTitle: string
     onChange: (patch: Partial<FormSerialized>) => void
 }) {
     const [open, setOpen] = useState(true)
 
     const reminders = form.reminders ?? { enabled: false, channels: ['website'], intervalDays: 7, maxReminders: 2 }
+    const audience = form.targetAudience ?? 'all_members'
+    const roles = form.targetRoles ?? []
 
     return (
         <div style={{ border: '1px solid rgba(237,237,237,0.1)', background: 'rgba(0,0,0,0.2)' }}>
@@ -380,7 +823,7 @@ function SettingsPanel({
                                     onClick={() => onChange({ targetAudience: v })}
                                     style={{
                                         ...btnGhost,
-                                        ...(form.targetAudience === v || (!form.targetAudience && v === 'all_members')
+                                        ...(audience === v
                                             ? { background: 'rgba(219,0,29,0.2)', borderColor: 'rgba(219,0,29,0.5)', color: '#ededed' }
                                             : {}),
                                         fontSize: '0.68rem',
@@ -390,6 +833,9 @@ function SettingsPanel({
                                 </button>
                             ))}
                         </div>
+                        {audience === 'specific_roles' && (
+                            <RolePicker selectedIds={roles} onChange={ids => onChange({ targetRoles: ids })} />
+                        )}
                     </div>
 
                     {/* Reminders */}
@@ -449,7 +895,9 @@ function FormBuilder({
 }) {
     const [title, setTitle] = useState(initial?.title ?? '')
     const [description, setDescription] = useState(initial?.description ?? '')
-    const [questions, setQuestions] = useState<FormQuestion[]>(initial?.questions ?? [])
+    const [pages, setPages] = useState<FormPageSerialized[]>(
+        initial?.pages ?? [{ id: 'page_1', title: undefined, questions: [] }]
+    )
     const [settings, setSettings] = useState<Partial<FormSerialized>>({
         open: initial?.open ?? true,
         resultsPublic: initial?.resultsPublic ?? false,
@@ -457,21 +905,26 @@ function FormBuilder({
         reminders: initial?.reminders ?? { enabled: false, channels: ['website'], intervalDays: 7, maxReminders: 2 },
         targetAudience: initial?.targetAudience ?? 'all_members',
         targetRoles: initial?.targetRoles ?? [],
+        discordMessage: initial?.discordMessage,
     })
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<string | null>(null)
-    const [showAddMenu, setShowAddMenu] = useState(false)
 
-    function updateQuestion(i: number, q: FormQuestion) {
-        setQuestions(prev => { const n = [...prev]; n[i] = q; return n })
+    // Flat list of all questions (for conditional logic dropdowns)
+    const allQuestions = pages.flatMap(p => p.questions)
+    const totalQuestions = allQuestions.length
+
+    function updatePage(i: number, p: FormPageSerialized) {
+        setPages(prev => { const n = [...prev]; n[i] = p; return n })
     }
 
-    function deleteQuestion(i: number) {
-        setQuestions(prev => prev.filter((_, idx) => idx !== i))
+    function deletePage(i: number) {
+        if (!confirm('Remove this page and all its questions?')) return
+        setPages(prev => prev.filter((_, idx) => idx !== i))
     }
 
-    function moveQuestion(i: number, dir: -1 | 1) {
-        setQuestions(prev => {
+    function movePage(i: number, dir: -1 | 1) {
+        setPages(prev => {
             const n = [...prev]
             const j = i + dir
             if (j < 0 || j >= n.length) return n;
@@ -480,9 +933,8 @@ function FormBuilder({
         })
     }
 
-    function addQuestion(type: QuestionType) {
-        setQuestions(prev => [...prev, newQuestion(type)])
-        setShowAddMenu(false)
+    function addPage() {
+        setPages(prev => [...prev, newPage()])
     }
 
     async function handleSave() {
@@ -493,7 +945,7 @@ function FormBuilder({
         const payload = {
             title: title.trim(),
             description: description.trim() || undefined,
-            questions,
+            pages,
             ...settings,
         }
 
@@ -514,7 +966,7 @@ function FormBuilder({
                 _id: id,
                 title: payload.title,
                 description: payload.description,
-                questions,
+                pages,
                 createdBy: initial?.createdBy ?? '',
                 createdAt: initial?.createdAt ?? now,
                 updatedAt: now,
@@ -526,6 +978,7 @@ function FormBuilder({
                 targetRoles: settings.targetRoles ?? [],
                 closedAt: initial?.closedAt ?? null,
                 responseCount: initial?.responseCount ?? 0,
+                discordMessage: settings.discordMessage,
             })
         } catch {
             setError('Network error')
@@ -558,56 +1011,43 @@ function FormBuilder({
             </div>
 
             {/* Settings */}
-            <SettingsPanel form={settings} onChange={patch => setSettings(s => ({ ...s, ...patch }))} />
+            <SettingsPanel
+                form={settings}
+                formTitle={title}
+                onChange={patch => setSettings(s => ({ ...s, ...patch }))}
+            />
 
-            {/* Questions */}
+            {/* Discord message */}
+            <DiscordMessagePanel
+                value={settings.discordMessage}
+                formTitle={title}
+                onChange={dm => setSettings(s => ({ ...s, discordMessage: dm }))}
+            />
+
+            {/* Pages */}
             <div>
-                <div style={{ ...sectionLabel, marginBottom: 12 }}>Questions ({questions.length})</div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                    {questions.map((q, i) => (
-                        <QuestionEditor
-                            key={q.id}
-                            question={q}
-                            index={i}
-                            total={questions.length}
-                            onChange={nq => updateQuestion(i, nq)}
-                            onDelete={() => deleteQuestion(i)}
-                            onMoveUp={() => moveQuestion(i, -1)}
-                            onMoveDown={() => moveQuestion(i, 1)}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
+                    <div style={sectionLabel}>
+                        Pages ({pages.length}) · {totalQuestions} question{totalQuestions !== 1 ? 's' : ''}
+                    </div>
+                    <button onClick={addPage} style={{ ...btnGhost, padding: '4px 12px', fontSize: '0.68rem', marginLeft: 'auto' }}>
+                        + Add Page
+                    </button>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                    {pages.map((page, pi) => (
+                        <PageEditor
+                            key={page.id}
+                            page={page}
+                            pageIndex={pi}
+                            totalPages={pages.length}
+                            allQuestions={allQuestions}
+                            onChange={p => updatePage(pi, p)}
+                            onDelete={() => deletePage(pi)}
+                            onMoveUp={() => movePage(pi, -1)}
+                            onMoveDown={() => movePage(pi, 1)}
                         />
                     ))}
-                </div>
-
-                {/* Add question */}
-                <div style={{ position: 'relative', marginTop: 12 }}>
-                    <button onClick={() => setShowAddMenu(m => !m)} style={{ ...btnGhost, fontSize: '0.72rem' }}>
-                        + Add Question
-                    </button>
-                    {showAddMenu && (
-                        <div style={{
-                            position: 'absolute', top: '100%', left: 0, zIndex: 100,
-                            background: '#1a1a1a', border: '1px solid rgba(219,0,29,0.3)',
-                            minWidth: 200, marginTop: 4,
-                        }}>
-                            {(Object.keys(QUESTION_TYPE_LABELS) as QuestionType[]).map(t => (
-                                <button
-                                    key={t}
-                                    onClick={() => addQuestion(t)}
-                                    style={{
-                                        display: 'block', width: '100%', textAlign: 'left',
-                                        padding: '8px 14px', background: 'none',
-                                        border: 'none', borderBottom: '1px solid rgba(255,255,255,0.05)',
-                                        color: '#ededed', cursor: 'pointer', fontSize: '0.76rem',
-                                    }}
-                                    onMouseEnter={e => (e.currentTarget.style.background = 'rgba(219,0,29,0.12)')}
-                                    onMouseLeave={e => (e.currentTarget.style.background = 'none')}
-                                >
-                                    <span style={{ marginRight: 8, opacity: 0.5 }}>{QUESTION_TYPE_ICONS[t]}</span>
-                                    {QUESTION_TYPE_LABELS[t]}
-                                </button>
-                            ))}
-                        </div>
-                    )}
                 </div>
             </div>
         </div>
@@ -826,6 +1266,7 @@ function FormRow({
     onSend: () => void
 }) {
     const shareUrl = typeof window !== 'undefined' ? `${window.location.origin}/forms/${form._id}` : `/forms/${form._id}`
+    const totalQuestions = form.pages.reduce((s, p) => s + p.questions.length, 0)
 
     return (
         <div style={{
@@ -853,7 +1294,7 @@ function FormRow({
                         {new Date(form.createdAt).toLocaleDateString()}
                     </span>
                     <span style={{ fontSize: '0.68rem', color: 'rgba(237,237,237,0.3)' }}>
-                        {form.questions.length} question{form.questions.length !== 1 ? 's' : ''}
+                        {form.pages.length > 1 ? `${form.pages.length} pages · ` : ''}{totalQuestions} question{totalQuestions !== 1 ? 's' : ''}
                     </span>
                 </div>
             </div>
@@ -900,7 +1341,8 @@ export default function FormsTab() {
         try {
             const res = await fetch('/api/forms')
             const data = await res.json()
-            setForms(data.forms ?? [])
+            const raw: Record<string, unknown>[] = data.forms ?? []
+            setForms(raw.map(f => ({ ...f, pages: normalisePagesFromApi(f) } as FormSerialized)))
         } catch {
             setError('Failed to load forms')
         } finally {
@@ -971,7 +1413,7 @@ export default function FormsTab() {
                         Send Form
                     </Typography>
                     <div style={{ fontSize: '0.78rem', color: 'rgba(237,237,237,0.6)', marginBottom: 16 }}>
-                        Send &ldquo;{form?.title}&rdquo; to {form?.targetAudience === 'all_members' ? 'all members' : 'targeted roles'}. This will create website notifications for all targeted members.
+                        Send &ldquo;{form?.title}&rdquo; to {form?.targetAudience === 'all_members' ? 'all members' : 'targeted roles'}. This will create website notifications and Discord DMs for all targeted members.
                     </div>
                     {sendMsg && (
                         <div style={{ color: sendMsg.ok ? 'rgb(0,195,100)' : '#ff4444', fontSize: '0.78rem', marginBottom: 12 }}>

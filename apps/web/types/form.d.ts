@@ -15,13 +15,29 @@ interface FormQuestion {
     scaleMinLabel?: string
     scaleMaxLabel?: string
     resultsHidden?: boolean      // if true, results for this question are J4-only
+    conditionalLogic?: {
+        showIf?: {
+            questionId: string
+            operator: 'equals' | 'not_equals' | 'contains'
+            value: string
+        }
+    }
+}
+
+interface FormPage {
+    id: string
+    title?: string
+    questions: FormQuestion[]
 }
 
 interface SiteForm {
     _id: import('mongodb').ObjectId
     title: string
     description?: string
-    questions: FormQuestion[]
+    /** Multi-page structure (preferred). Supersedes the legacy `questions` field. */
+    pages?: FormPage[]
+    /** @deprecated Use `pages` instead. Kept for backward compatibility with existing documents. */
+    questions?: FormQuestion[]
     createdBy: string
     createdAt: Date
     updatedAt: Date
@@ -38,6 +54,10 @@ interface SiteForm {
     targetRoles?: string[]       // role IDs if targetAudience is specific_roles
     closedAt?: Date
     responseCount: number        // cached count
+    discordMessage?: {
+        title: string
+        body: string
+    }
 }
 
 interface FormResponse {

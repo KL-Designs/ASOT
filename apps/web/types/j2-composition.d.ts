@@ -12,11 +12,15 @@ declare global {
         _id: ObjectId
         /** Steam Workshop URL — optional */
         workshopUrl: string
+        /** Steam Workshop item ID (the `?id=` param), used for daily sync. */
+        workshopId?: string
         name: string
         author: string
         /** Workshop preview image URL or user-supplied thumbnail URL. */
         thumbnailUrl: string
         description: string
+        /** When the composition metadata was last synced from the Steam API. */
+        lastWorkshopSync?: Date
         addedBy: string
         addedAt: Date
         updatedAt: Date

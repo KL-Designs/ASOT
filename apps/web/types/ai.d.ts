@@ -10,6 +10,8 @@ type AiFeature =
     | 'doctrine.import'
     | 'help.ask'
     | 'operations.import'
+    | 'operations.summarise'
+    | 'operations.highlight'
 
 type AiImageQuality = 'standard' | 'hd'
 

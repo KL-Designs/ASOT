@@ -2819,39 +2819,63 @@ export default function J2OperationsTab({ isJ4 = false, userId = '' }: { isJ4?: 
             {viewMode === 'list' && (
                 <>
                     <div style={{ display: 'flex', gap: 8, marginBottom: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-                        {/* All / Mine scope filter — leftmost */}
-                        <div style={{ display: 'flex', gap: 4 }}>
-                            {(['Mine', 'All'] as ScopeFilter[]).map(s => {
-                                const active = scopeFilter === s
-                                return (
-                                    <button key={s} onClick={() => handleScopeChange(s)} style={{ fontSize: '0.6rem', fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase', padding: '3px 10px', cursor: 'pointer', background: active ? 'rgba(219,0,29,0.18)' : 'transparent', border: `1px solid ${active ? 'rgba(219,0,29,0.55)' : 'rgba(255,255,255,0.1)'}`, color: active ? 'rgba(219,80,60,0.95)' : 'rgba(237,237,237,0.3)', transition: 'all 0.15s' }}>{s}</button>
-                                )
-                            })}
-                        </div>
-                        <div style={{ width: 1, height: 20, background: 'rgba(255,255,255,0.08)', flexShrink: 0 }} />
+                        {/* Search bar — left-aligned, grows to fill available space */}
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, minWidth: 180, background: 'rgba(0,0,0,0.25)', border: '1px solid rgba(255,255,255,0.08)', padding: '5px 10px' }}>
                             <Search style={{ fontSize: 14, color: 'rgba(237,237,237,0.25)', flexShrink: 0 }} />
                             <input value={search} onChange={e => setSearch(e.target.value)} placeholder='Search missions…' style={{ flex: 1, background: 'transparent', border: 'none', outline: 'none', color: 'rgba(237,237,237,0.8)', fontSize: '0.78rem' }} />
                             {search && <button onClick={() => setSearch('')} style={{ all: 'unset', cursor: 'pointer', color: 'rgba(237,237,237,0.25)', display: 'flex' }}><Close style={{ fontSize: 14 }} /></button>}
                         </div>
-                        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                            {(['All', 'Campaigns', 'Single Missions'] as TypeFilter[]).map(t => {
-                                const active = typeFilter === t
-                                const color = t === 'Campaigns' ? 'rgba(100,150,237,0.75)' : 'rgba(237,237,237,0.6)'
-                                return (
-                                    <button key={t} onClick={() => setTypeFilter(t)} style={{ fontSize: '0.6rem', fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase', padding: '3px 10px', cursor: 'pointer', background: active ? 'rgba(255,255,255,0.06)' : 'transparent', border: `1px solid ${active ? color : 'rgba(255,255,255,0.1)'}`, color: active ? color : 'rgba(237,237,237,0.3)', transition: 'all 0.15s' }}>{t}</button>
-                                )
-                            })}
-                        </div>
-                        <div style={{ width: 1, height: 20, background: 'rgba(255,255,255,0.08)', flexShrink: 0 }} />
-                        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                            {ALL_STATUSES.map(s => {
-                                const active = statusFilter === s
-                                const color = s === 'All' ? 'rgba(237,237,237,0.6)' : (STATUS_COLORS[s] ?? 'rgba(237,237,237,0.6)')
-                                return (
-                                    <button key={s} onClick={() => setStatusFilter(s)} style={{ fontSize: '0.6rem', fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase', padding: '3px 10px', cursor: 'pointer', background: active ? 'rgba(255,255,255,0.06)' : 'transparent', border: `1px solid ${active ? color : 'rgba(255,255,255,0.1)'}`, color: active ? color : 'rgba(237,237,237,0.3)', transition: 'all 0.15s' }}>{s}</button>
-                                )
-                            })}
+
+                        {/* Filter dropdowns — right of search bar */}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 0, flexShrink: 0 }}>
+                            {/* VIEW */}
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                                <span style={{ fontSize: '0.6rem', fontWeight: 700, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'rgba(237,237,237,0.4)', paddingLeft: 8 }}>View</span>
+                                <select
+                                    value={scopeFilter}
+                                    onChange={e => handleScopeChange(e.target.value as ScopeFilter)}
+                                    style={{ width: 130, height: 28, background: 'rgba(0,0,0,0.5)', border: '1px solid rgba(255,255,255,0.12)', borderRight: 'none', color: 'rgba(237,237,237,0.85)', fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.06em', padding: '0 8px', cursor: 'pointer', outline: 'none', appearance: 'auto' }}
+                                >
+                                    <option value='Mine'>Mine</option>
+                                    <option value='All'>All</option>
+                                </select>
+                            </div>
+
+                            {/* Divider */}
+                            <div style={{ width: 1, height: 48, background: 'rgba(255,255,255,0.12)', flexShrink: 0 }} />
+
+                            {/* TYPE */}
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                                <span style={{ fontSize: '0.6rem', fontWeight: 700, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'rgba(237,237,237,0.4)', paddingLeft: 8 }}>Type</span>
+                                <select
+                                    value={typeFilter}
+                                    onChange={e => setTypeFilter(e.target.value as TypeFilter)}
+                                    style={{ width: 130, height: 28, background: 'rgba(0,0,0,0.5)', border: '1px solid rgba(255,255,255,0.12)', borderRight: 'none', color: 'rgba(237,237,237,0.85)', fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.06em', padding: '0 8px', cursor: 'pointer', outline: 'none', appearance: 'auto' }}
+                                >
+                                    <option value='All'>All</option>
+                                    <option value='Campaigns'>Campaigns</option>
+                                    <option value='Single Missions'>Single Missions</option>
+                                </select>
+                            </div>
+
+                            {/* Divider */}
+                            <div style={{ width: 1, height: 48, background: 'rgba(255,255,255,0.12)', flexShrink: 0 }} />
+
+                            {/* STATUS */}
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                                <span style={{ fontSize: '0.6rem', fontWeight: 700, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'rgba(237,237,237,0.4)', paddingLeft: 8 }}>Status</span>
+                                <select
+                                    value={statusFilter}
+                                    onChange={e => setStatusFilter(e.target.value as StatusFilter)}
+                                    style={{ width: 130, height: 28, background: 'rgba(0,0,0,0.5)', border: '1px solid rgba(255,255,255,0.12)', color: 'rgba(237,237,237,0.85)', fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.06em', padding: '0 8px', cursor: 'pointer', outline: 'none', appearance: 'auto' }}
+                                >
+                                    <option value='All'>All</option>
+                                    <option value='In Development'>In Development</option>
+                                    <option value='Upcoming'>Upcoming</option>
+                                    <option value='Active'>Active</option>
+                                    <option value='Completed'>Completed</option>
+                                </select>
+                            </div>
                         </div>
                     </div>
 

@@ -314,7 +314,7 @@ export default function CommunityTicketsTab() {
                                 <div style={{ fontSize: '0.6rem', color: catMeta?.color ?? 'rgba(237,237,237,0.5)', fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                     {t.subtype.replace(/-/g, ' ')}
                                 </div>
-                                <select value={t.status} onChange={e => handleStatusChange(t._id, e.target.value)} disabled={isUpdating} style={{ ...selectSx, color: statusMeta.color, fontSize: '0.6rem', padding: '3px 6px' }}>
+                                <select value={t.status} onChange={e => handleStatusChange(t._id, e.target.value)} disabled={isUpdating} onFocus={() => document.body.classList.add('suppress-custom-cursor')} onBlur={() => document.body.classList.remove('suppress-custom-cursor')} style={{ ...selectSx, color: statusMeta.color, fontSize: '0.6rem', padding: '3px 6px' }}>
                                     {ALL_STATUSES.map(s => <option key={s} value={s} style={{ background: '#111' }}>{STATUS_META[s].label}</option>)}
                                 </select>
                                 <div style={{ fontSize: '0.6rem', color: 'rgba(237,237,237,0.4)', fontFamily: 'monospace' }}>
@@ -401,7 +401,7 @@ function TicketCard({ t, catMeta, onStatusChange, onDelete, onRestore, onView, i
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 10px', borderTop: `1px solid ${catMeta.borderColor}55` }}>
                 {isUpdating ? <CircularProgress size={13} style={{ color: 'rgba(219,0,29,0.5)' }} /> : (
                     <>
-                        <select value={t.status} onChange={e => onStatusChange(t._id, e.target.value)} style={{ ...selectSx, fontSize: '0.6rem', padding: '3px 6px', flex: 1, color: statusMeta.color }}>
+                        <select value={t.status} onChange={e => onStatusChange(t._id, e.target.value)} onFocus={() => document.body.classList.add('suppress-custom-cursor')} onBlur={() => document.body.classList.remove('suppress-custom-cursor')} style={{ ...selectSx, fontSize: '0.6rem', padding: '3px 6px', flex: 1, color: statusMeta.color }}>
                             {Object.keys(STATUS_META).map(s => <option key={s} value={s} style={{ background: '#111' }}>{STATUS_META[s].label}</option>)}
                         </select>
                         {t.isDeleted

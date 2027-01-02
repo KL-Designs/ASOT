@@ -36,6 +36,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     if (typeof body.name === 'string' && body.name.trim()) $set.name = body.name.trim()
     if (typeof body.workshopUrl === 'string') $set.workshopUrl = body.workshopUrl.trim()
     if (typeof body.thumbnailUrl === 'string') $set.thumbnailUrl = body.thumbnailUrl.trim()
+    if (typeof body.workshopId === 'string') $set.workshopId = body.workshopId.trim()
+    if (typeof body.author === 'string') $set.author = body.author.trim()
     if (Array.isArray(body.pros)) $set.pros = body.pros.map(String).filter(Boolean)
     if (Array.isArray(body.cons)) $set.cons = body.cons.map(String).filter(Boolean)
     if (typeof body.notes === 'string') $set.notes = body.notes.trim()

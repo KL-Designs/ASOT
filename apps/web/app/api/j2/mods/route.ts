@@ -68,7 +68,7 @@ export async function POST(req: NextRequest) {
     if ('error' in who) return who.error
 
     const body = await req.json().catch(() => ({}))
-    const { workshopUrl, pros, cons, notes, flags, lastUsed } = body
+    const { workshopUrl, pros, cons, notes, flags, lastUsed, workshopId, author } = body
     let { name, thumbnailUrl } = body
 
     if (typeof name !== 'string' || !name.trim()) {
@@ -95,6 +95,8 @@ export async function POST(req: NextRequest) {
         workshopUrl: typeof workshopUrl === 'string' ? workshopUrl.trim() : '',
         name: name.trim(),
         thumbnailUrl: typeof thumbnailUrl === 'string' ? thumbnailUrl.trim() : '',
+        ...(typeof workshopId === 'string' && workshopId.trim() ? { workshopId: workshopId.trim() } : {}),
+        ...(typeof author === 'string' && author.trim() ? { author: author.trim() } : {}),
         pros: Array.isArray(pros) ? pros.map(String).filter(Boolean) : [],
         cons: Array.isArray(cons) ? cons.map(String).filter(Boolean) : [],
         notes: typeof notes === 'string' ? notes.trim() : '',

@@ -84,6 +84,11 @@ function ApplicationModal({ app, members, isJ4, isLead, userId, onClose, onUpdat
     const [notifyingJ4, setNotifyingJ4] = useState(false)
     const [startProcessConfirm, setStartProcessConfirm] = useState(false)
     const [startingProcess, setStartingProcess] = useState(false)
+    const [rejectConfirm, setRejectConfirm] = useState(false)
+    const [undoRejectConfirm, setUndoRejectConfirm] = useState(false)
+    const [undoingReject, setUndoingReject] = useState(false)
+    const [requestRevertSending, setRequestRevertSending] = useState(false)
+    const [requestRevertDone, setRequestRevertDone] = useState(false)
 
     const isAssignedRecruiter = userId === app.assignedReviewerId
     const canChangeStatus = isLead || isAssignedRecruiter
@@ -273,6 +278,43 @@ function ApplicationModal({ app, members, isJ4, isLead, userId, onClose, onUpdat
         } finally {
             setStartingProcess(false)
             setStartProcessConfirm(false)
+        }
+    }
+
+    async function handleUndoReject() {
+        setUndoingReject(true)
+        try {
+            const res = await fetch(`/api/j1/applications/${app._id}/undo-reject`, { method: 'PATCH' })
+            if (res.ok) {
+                onUpdate(app._id, { status: 'pending', reviewedBy: undefined, reviewedAt: undefined } as Partial<Application>)
+                setUndoRejectConfirm(false)
+                onClose()
+            }
+        } finally {
+            setUndoingReject(false)
+        }
+    }
+
+    async function handleRequestRevert() {
+        setRequestRevertSending(true)
+        try {
+            const dueDate = new Date(Date.now() + 72 * 60 * 60 * 1000).toISOString()
+            await fetch('/api/admin/tasks', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    title: 'Application revert request',
+                    description: `Request to restore application for ${app.discordUsername} (${app.inGameName ?? '—'}) from rejected back to pending. Application ID: ${app._id}.`,
+                    type: 'j1_revert_request',
+                    assignedRole: 'J1 - Recruitment',
+                    relatedId: app._id,
+                    department: 'j1',
+                    dueDate,
+                }),
+            })
+            setRequestRevertDone(true)
+        } finally {
+            setRequestRevertSending(false)
         }
     }
 
@@ -940,7 +982,7 @@ function ApplicationModal({ app, members, isJ4, isLead, userId, onClose, onUpdat
                                                             <button
                                                                 onClick={() => setStartProcessConfirm(true)}
                                                                 disabled={statusChanging}
-                                                                style={{ ...btnBase, background: 'rgba(0,120,255,0.15)', border: '1px solid rgba(0,120,255,0.4)', color: 'var(--info)', opacity: statusChanging ? 0.5 : 1 }}
+                                                                style={{ ...btnBase, background: 'rgba(0,195,100,0.15)', border: '1px solid rgba(0,195,100,0.4)', color: '#00c364', opacity: statusChanging ? 0.5 : 1 }}
                                                             >
                                                                 ▶ Start Application Process
                                                             </button>
@@ -948,7 +990,27 @@ function ApplicationModal({ app, members, isJ4, isLead, userId, onClose, onUpdat
                                                         {app.status === 'reviewing' && (
                                                             <button onClick={() => handleStatusChange('accepted')} disabled={statusChanging} style={{ ...btnBase, background: 'rgba(0,195,100,0.15)', border: '1px solid rgba(0,195,100,0.4)', color: '#00c364', opacity: statusChanging ? 0.5 : 1 }}>✓ Accept</button>
                                                         )}
-                                                        <button onClick={() => handleStatusChange('rejected')} disabled={statusChanging} style={{ ...btnBase, background: 'rgba(219,0,29,0.12)', border: '1px solid rgba(219,0,29,0.4)', color: 'var(--red)', opacity: statusChanging ? 0.5 : 1 }}>✗ Reject</button>
+                                                        {/* Change B — Reject confirmation */}
+                                                        {!rejectConfirm ? (
+                                                            <button onClick={() => setRejectConfirm(true)} disabled={statusChanging} style={{ ...btnBase, background: 'rgba(219,0,29,0.12)', border: '1px solid rgba(219,0,29,0.4)', color: 'var(--red)', opacity: statusChanging ? 0.5 : 1 }}>✗ Reject</button>
+                                                        ) : (
+                                                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', background: 'rgba(219,0,29,0.07)', border: '1px solid rgba(219,0,29,0.35)' }}>
+                                                                <span style={{ fontSize: '0.75rem', color: 'rgba(237,237,237,0.7)' }}>Are you sure you want to reject this application?</span>
+                                                                <button
+                                                                    onClick={() => { setRejectConfirm(false); handleStatusChange('rejected') }}
+                                                                    disabled={statusChanging}
+                                                                    style={{ ...btnBase, background: 'var(--red)', border: '1px solid var(--red)', color: '#fff', opacity: statusChanging ? 0.5 : 1 }}
+                                                                >
+                                                                    Confirm Reject
+                                                                </button>
+                                                                <button
+                                                                    onClick={() => setRejectConfirm(false)}
+                                                                    style={{ ...btnBase, background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.15)', color: 'rgba(237,237,237,0.5)' }}
+                                                                >
+                                                                    Cancel
+                                                                </button>
+                                                            </div>
+                                                        )}
                                                         <button onClick={() => setAssigningMode(true)} style={{ ...btnBase, background: 'rgba(0,120,255,0.1)', border: '1px solid rgba(0,120,255,0.35)', color: 'var(--info)' }}>＋ Assign Recruiter</button>
                                                         {hasRecruiter && (
                                                             <button
@@ -973,6 +1035,61 @@ function ApplicationModal({ app, members, isJ4, isLead, userId, onClose, onUpdat
 
                             {/* Row 213: Induction Pack */}
                             {app.status !== 'rejected' && <InductionPackSend applicationId={app._id} />}
+
+                            {/* Change C — Undo Rejection panel (rejected applications only) */}
+                            {app.status === 'rejected' && (
+                                <div style={{ borderTop: '1px solid rgba(219,0,29,0.15)', paddingTop: 16 }}>
+                                    <div style={{ fontSize: '0.6rem', fontWeight: 700, letterSpacing: 2, textTransform: 'uppercase', color: 'rgba(219,0,29,0.6)', marginBottom: 12 }}>
+                                        Rejected Application
+                                    </div>
+                                    {/* J4 or J1 lead: can directly undo rejection */}
+                                    {(isJ4 || isLead) && !undoRejectConfirm && (
+                                        <button
+                                            onClick={() => setUndoRejectConfirm(true)}
+                                            style={{ fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', padding: '7px 18px', cursor: 'pointer', background: 'rgba(0,195,100,0.1)', border: '1px solid rgba(0,195,100,0.35)', color: '#00c364' }}
+                                        >
+                                            ↩ Undo Rejection
+                                        </button>
+                                    )}
+                                    {(isJ4 || isLead) && undoRejectConfirm && (
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', background: 'rgba(0,195,100,0.06)', border: '1px solid rgba(0,195,100,0.25)' }}>
+                                            <span style={{ fontSize: '0.78rem', color: 'rgba(237,237,237,0.8)' }}>Restore this application to pending?</span>
+                                            <button
+                                                onClick={handleUndoReject}
+                                                disabled={undoingReject}
+                                                style={{ fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', padding: '5px 14px', cursor: undoingReject ? 'not-allowed' : 'pointer', background: 'rgba(0,195,100,0.15)', border: '1px solid rgba(0,195,100,0.4)', color: '#00c364', opacity: undoingReject ? 0.5 : 1 }}
+                                            >
+                                                {undoingReject ? '…' : 'Confirm'}
+                                            </button>
+                                            <button
+                                                onClick={() => setUndoRejectConfirm(false)}
+                                                disabled={undoingReject}
+                                                style={{ fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', padding: '5px 14px', cursor: 'pointer', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.15)', color: 'rgba(237,237,237,0.5)' }}
+                                            >
+                                                Cancel
+                                            </button>
+                                        </div>
+                                    )}
+                                    {/* J1 non-lead staff: can only request a revert */}
+                                    {!isJ4 && !isLead && (
+                                        <div>
+                                            {requestRevertDone ? (
+                                                <div style={{ fontSize: '0.78rem', color: '#00c364', padding: '8px 0' }}>
+                                                    ✓ Revert request submitted to J1 leads.
+                                                </div>
+                                            ) : (
+                                                <button
+                                                    onClick={handleRequestRevert}
+                                                    disabled={requestRevertSending}
+                                                    style={{ fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', padding: '7px 18px', cursor: requestRevertSending ? 'not-allowed' : 'pointer', background: 'color-mix(in srgb, var(--amber) 10%, transparent)', border: '1px solid color-mix(in srgb, var(--amber) 35%, transparent)', color: 'var(--amber)', opacity: requestRevertSending ? 0.5 : 1 }}
+                                                >
+                                                    {requestRevertSending ? '…' : '↩ Request Revert'}
+                                                </button>
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
+                            )}
 
                             {/* Discord linking */}
                             <div>

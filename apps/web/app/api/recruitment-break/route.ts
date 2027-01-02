@@ -29,8 +29,11 @@ export async function GET() {
     }
 
     return NextResponse.json({
-        active:    true,
-        startDate: doc.startDate,
-        endDate:   doc.endDate,
+        active:       true,
+        startDate:    doc.startDate,
+        endDate:      doc.endDate,
+        popupTitle:   doc.popupTitle   || '',
+        popupBody:    doc.popupBody    || '',
+        popupImageUrl: doc.popupImageUrl || '',
     })
 }

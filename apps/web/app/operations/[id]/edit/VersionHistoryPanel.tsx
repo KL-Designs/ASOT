@@ -97,6 +97,7 @@ export default function VersionHistoryPanel({ operationId, pageId = 'main', ydoc
         <div style={{
             display: 'flex', flexDirection: 'column', height: '100%',
             background: 'var(--s1)', color: 'var(--ink)',
+            position: 'relative', overflow: 'hidden',
         }}>
             {/* Header */}
             <div style={{

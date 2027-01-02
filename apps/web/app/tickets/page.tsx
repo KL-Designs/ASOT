@@ -4,7 +4,7 @@ import React, { useEffect, useState, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import {
-    Add, KeyboardArrowDown, KeyboardArrowUp,
+    Add, KeyboardArrowDown, KeyboardArrowUp, Search,
     BugReport, Lightbulb, Map, Campaign, Feedback, ReportProblem, EmojiEvents,
     ThumbUp, ThumbDown, Comment, Build, QuestionAnswer,
 } from '@mui/icons-material'
@@ -15,6 +15,8 @@ import {
     getStatus, isTicketClosed, getPrimaryStatus,
 } from './_shared/constants'
 import { avatarURL } from '@/lib/discord/avatar'
+
+const CAT_COLLAPSE_KEY = 'public_tickets_collapsed_v1'
 
 type TicketItem = CommunityTicket & { _id: string }
 type SortMode = 'votes' | 'newest' | 'oldest'
@@ -102,6 +104,19 @@ export default function CommunityTicketsPage() {
     const [sort, setSort] = useState<SortMode>('votes')
     const [closedOpen, setClosedOpen] = useState(false)
     const [draftModal, setDraftModal] = useState(false)
+    const [searchQuery, setSearchQuery] = useState('')
+    const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>(() => {
+        if (typeof window === 'undefined') return {}
+        try { return JSON.parse(localStorage.getItem(CAT_COLLAPSE_KEY) ?? '{}') } catch { return {} }
+    })
+
+    function toggleGroupCollapsed(id: string) {
+        setCollapsedGroups(prev => {
+            const next = { ...prev, [id]: !prev[id] }
+            try { localStorage.setItem(CAT_COLLAPSE_KEY, JSON.stringify(next)) } catch { /* ignore */ }
+            return next
+        })
+    }
 
     function handleSubmitClick() {
         try {
@@ -270,6 +285,17 @@ export default function CommunityTicketsPage() {
 
             {/* ── MAIN FEED ── */}
             <main style={{ display: 'flex', flexDirection: 'column', gap: 28, minWidth: 0 }}>
+                {/* Search bar */}
+                <div style={{ position: 'relative' }}>
+                    <Search style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', fontSize: 16, color: 'rgba(237,237,237,0.3)', pointerEvents: 'none' }} />
+                    <input
+                        value={searchQuery}
+                        onChange={e => setSearchQuery(e.target.value)}
+                        placeholder='Search tickets by title or description…'
+                        style={{ width: '100%', padding: '9px 12px 9px 34px', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.1)', borderBottom: '1px solid rgba(255,255,255,0.15)', color: 'rgba(237,237,237,0.85)', fontSize: '0.78rem', outline: 'none', boxSizing: 'border-box', fontFamily: 'inherit' }}
+                    />
+                </div>
+
                 {loading ? (
                     <div style={{ display: 'flex', justifyContent: 'center', paddingTop: 80 }}>
                         <CircularProgress size={28} style={{ color: 'rgba(219,0,29,0.7)' }} />
@@ -283,14 +309,26 @@ export default function CommunityTicketsPage() {
                             return true
                         })
                         if (groupItems.length === 0 && categoryFilter !== 'all') return null
-                        const active = groupItems.filter(t => !isTicketClosed(t))
-                        const closed = groupItems.filter(t => isTicketClosed(t))
+                        // Search filter: determine which tickets match the query
+                        const q = searchQuery.trim().toLowerCase()
+                        const matchIds = q
+                            ? new Set(groupItems.filter(t => t.title.toLowerCase().includes(q) || t.description.toLowerCase().includes(q)).map(t => t._id))
+                            : null
+                        // If there's a search, auto-expand this group if any ticket matches
+                        const hasMatch = matchIds ? matchIds.size > 0 : false
+                        const filteredItems = matchIds ? groupItems.filter(t => matchIds.has(t._id)) : groupItems
+                        const active = filteredItems.filter(t => !isTicketClosed(t))
+                        const closed = filteredItems.filter(t => isTicketClosed(t))
+                        // When searching: only render groups that have matches
+                        if (q && filteredItems.length === 0) return null
                         return (
                             <TypeGroup
                                 key={group.id}
                                 group={group}
                                 active={active}
                                 closed={closed}
+                                isCollapsed={!!(collapsedGroups[group.id] && !hasMatch)}
+                                onToggleCollapse={() => toggleGroupCollapsed(group.id)}
                             />
                         )
                     })
@@ -318,54 +356,67 @@ function SideBtn({ active, color, onClick, children }: { active: boolean; color:
     )
 }
 
-function TypeGroup({ group, active, closed }: { group: TicketGroup; active: TicketItem[]; closed: TicketItem[] }) {
+function TypeGroup({
+    group, active, closed, isCollapsed, onToggleCollapse,
+}: {
+    group: TicketGroup
+    active: TicketItem[]
+    closed: TicketItem[]
+    isCollapsed: boolean
+    onToggleCollapse: () => void
+}) {
     const [closedOpen, setClosedOpen] = useState(false)
-    if (active.length === 0 && closed.length === 0) return (
-        <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, paddingBottom: 8, borderBottom: `1px solid ${group.color}33` }}>
-                <div style={{ width: 3, height: 16, background: group.color, flexShrink: 0 }} />
-                <span style={{ color: group.icon as any, display: 'flex' }}>{group.icon}</span>
-                <span style={{ fontSize: '0.72rem', fontWeight: 800, letterSpacing: '0.14em', color: group.color }}>{group.label.toUpperCase()}</span>
-            </div>
-            <div style={{ color: 'rgba(237,237,237,0.2)', fontSize: '0.78rem', padding: '16px 0', textAlign: 'center' }}>No tickets.</div>
-        </div>
-    )
+    const isEmpty = active.length === 0 && closed.length === 0
 
     return (
         <div>
-            {/* Group header */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12, paddingBottom: 8, borderBottom: `1px solid ${group.color}33` }}>
+            {/* Group header — always clickable to collapse/expand */}
+            <button
+                onClick={onToggleCollapse}
+                style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', background: 'transparent', border: 'none', borderBottom: `1px solid ${group.color}33`, marginBottom: isCollapsed ? 0 : 12, paddingBottom: 8, cursor: 'pointer', textAlign: 'left' }}
+            >
                 <div style={{ width: 3, height: 16, background: group.color, flexShrink: 0 }} />
                 <span style={{ display: 'flex', color: group.color }}>{group.icon}</span>
                 <span style={{ fontSize: '0.72rem', fontWeight: 800, letterSpacing: '0.14em', color: group.color }}>{group.label.toUpperCase()}</span>
                 <span style={{ fontFamily: 'monospace', fontSize: '0.65rem', fontWeight: 700, color: group.color, opacity: 0.6, marginLeft: 'auto' }}>
                     {String(active.length).padStart(2, '0')} open
                 </span>
-            </div>
+                {isCollapsed
+                    ? <KeyboardArrowDown style={{ fontSize: 16, color: group.color, opacity: 0.5 }} />
+                    : <KeyboardArrowUp style={{ fontSize: 16, color: group.color, opacity: 0.5 }} />
+                }
+            </button>
 
-            {/* Active tickets */}
-            {active.length > 0 ? (
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))', gap: 8, marginBottom: 8 }}>
-                    {active.map(item => <TicketCard key={item._id} item={item} />)}
-                </div>
+            {/* Collapsed: show nothing below header */}
+            {isCollapsed ? null : isEmpty ? (
+                <div style={{ color: 'rgba(237,237,237,0.2)', fontSize: '0.78rem', padding: '16px 0', textAlign: 'center' }}>No tickets.</div>
             ) : (
-                <div style={{ color: 'rgba(237,237,237,0.2)', fontSize: '0.75rem', padding: '8px 0 12px', fontStyle: 'italic' }}>No open tickets.</div>
-            )}
+                <>
+                    {/* Active tickets */}
+                    {active.length > 0 ? (
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))', gap: 8, marginBottom: 8 }}>
+                            {active.map(item => <TicketCard key={item._id} item={item} />)}
+                        </div>
+                    ) : (
+                        <div style={{ color: 'rgba(237,237,237,0.2)', fontSize: '0.75rem', padding: '8px 0 12px', fontStyle: 'italic' }}>No open tickets.</div>
+                    )}
 
-            {/* Closed tickets (collapsible) */}
-            {closed.length > 0 && (
-                <div>
-                    <button onClick={() => setClosedOpen(v => !v)} style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%', background: 'transparent', border: 'none', borderTop: '1px solid rgba(255,255,255,0.06)', padding: '7px 0', cursor: 'pointer', color: 'rgba(237,237,237,0.28)', fontSize: '0.65rem', fontWeight: 800, letterSpacing: '0.12em' }}>
-                        {closedOpen ? <KeyboardArrowUp style={{ fontSize: 14 }} /> : <KeyboardArrowDown style={{ fontSize: 14 }} />}
-                        CLOSED
-                        <span style={{ fontFamily: 'monospace', marginLeft: 4 }}>[{String(closed.length).padStart(2, '0')}]</span>
-                    </button>
-                    {closedOpen && (
-                        <div style={{ marginTop: 8, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))', gap: 8 }}>
-                            {closed.map(item => <TicketCard key={item._id} item={item} />)}
+                    {/* Closed tickets (inner collapsible sub-section) */}
+                    {closed.length > 0 && (
+                        <div>
+                            <button onClick={e => { e.stopPropagation(); setClosedOpen(v => !v) }} style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%', background: 'transparent', border: 'none', borderTop: '1px solid rgba(255,255,255,0.06)', padding: '7px 0', cursor: 'pointer', color: 'rgba(237,237,237,0.28)', fontSize: '0.65rem', fontWeight: 800, letterSpacing: '0.12em' }}>
+                                {closedOpen ? <KeyboardArrowUp style={{ fontSize: 14 }} /> : <KeyboardArrowDown style={{ fontSize: 14 }} />}
+                                CLOSED
+                                <span style={{ fontFamily: 'monospace', marginLeft: 4 }}>[{String(closed.length).padStart(2, '0')}]</span>
+                            </button>
+                            {closedOpen && (
+                                <div style={{ marginTop: 8, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))', gap: 8 }}>
+                                    {closed.map(item => <TicketCard key={item._id} item={item} />)}
+                                </div>
+                            )}
                         </div>
                     )}
-                </div>
+                </>
             )}
         </div>
     )

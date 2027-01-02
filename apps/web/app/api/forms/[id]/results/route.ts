@@ -33,7 +33,12 @@ export async function GET(_req: NextRequest, { params }: Ctx) {
 
     const responses = await Db.formResponses.find({ formId: id }).toArray()
 
-    const results = form.questions
+    // Normalise to flat question list — supports both pages and legacy questions
+    const allQuestions: FormQuestion[] = form.pages
+        ? form.pages.flatMap(p => p.questions)
+        : (form.questions ?? [])
+
+    const results = allQuestions
         .filter(q => q.type !== 'section_header')
         .map(q => {
             const isHidden = q.resultsHidden && !isJ4

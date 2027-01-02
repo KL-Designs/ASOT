@@ -14,12 +14,18 @@ declare global {
         name: string
         /** Steam Workshop preview image URL, auto-pulled from the Workshop page. */
         thumbnailUrl: string
+        /** Steam Workshop item ID (the `?id=` param), used for daily sync. */
+        workshopId?: string
+        /** Display name of the mod author from Steam. */
+        author?: string
         pros: string[]
         cons: string[]
         notes: string
         /** e.g. "Essential", "Optional", "Deprecated", "Untested" */
         flags: string[]
         lastUsed: Date | null
+        /** When the mod metadata was last synced from the Steam API. */
+        lastWorkshopSync?: Date
         addedBy: string
         addedAt: Date
         updatedAt: Date

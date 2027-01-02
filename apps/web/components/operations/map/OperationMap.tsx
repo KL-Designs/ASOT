@@ -435,9 +435,17 @@ export default function OperationMap({
             map.on('zoomend', stopGridZoom)
             // A `move` that arrives mid-animation is Leaflet reporting its
             // pre-zoom state; drawing it would yank the grid back for a frame.
-            map.on('move resize', () => { if (!zoomFrame) redrawGrid() })
+            // RAF-schedule pan redraws so multiple move events that arrive in
+            // the same frame collapse into one draw call, preventing grid
+            // jumping during fast pans or scroll-wheel zoom steps.
+            let moveRafId = 0
+            map.on('move resize', () => {
+                if (zoomFrame) return
+                if (moveRafId) return
+                moveRafId = requestAnimationFrame(() => { moveRafId = 0; redrawGrid() })
+            })
             map.on('zoomend', redrawGrid)
-            map.on('unload', stopGridZoom)
+            map.on('unload', () => { stopGridZoom(); if (moveRafId) { cancelAnimationFrame(moveRafId); moveRafId = 0 } })
 
             // ── Map cursor canvas ─────────────────────────────────────────────
             function drawCursor(
@@ -636,15 +644,18 @@ export default function OperationMap({
         spotHeightsDataRef.current = spotHeightsCacheRef.current.get(w.name) ?? []
 
         if (mode === 'sat') {
-            // GRAD Meh: sat/{col}/{row}.png, row 0 = northernmost
-            const { worldSize, satTiles: n, name } = w
+            // GRAD Meh: sat/{col}/{row}.{ext}, row 0 = northernmost.
+            // `satFormat` is detected at world-list load time (lib/maps.ts)
+            // and stored on the world object to prevent broken images when
+            // tiles are stored as .png but the old hardcoded path used .jpg.
+            const { worldSize, satTiles: n, name, satFormat = 'png' } = w
             const tileM = worldSize / n
             for (let col = 0; col < n; col++) {
                 for (let row = 0; row < n; row++) {
                     const southLat = worldSize - (row + 1) * tileM
                     const northLat = worldSize - row * tileM
                     const bounds: L.LatLngBoundsLiteral = [[southLat, col * tileM], [northLat, (col + 1) * tileM]]
-                    const overlay = L.imageOverlay(`/map-assets/${name}/sat/${col}/${row}.jpg`, bounds, { pane: 'mapContent' })
+                    const overlay = L.imageOverlay(`/map-assets/${name}/sat/${col}/${row}.${satFormat}`, bounds, { pane: 'mapContent' })
                     overlay.addTo(map)
                     satOverlaysRef.current.push(overlay)
                 }

@@ -49,7 +49,12 @@ export async function POST(req: NextRequest, { params }: Ctx) {
     const answers: { questionId: string; value: string | string[] | number }[] = body.answers ?? []
     const answerMap = new Map(answers.map(a => [a.questionId, a.value]))
 
-    for (const q of form.questions) {
+    // Normalise to flat question list — supports both pages and legacy questions
+    const allQuestions: FormQuestion[] = form.pages
+        ? form.pages.flatMap(p => p.questions)
+        : (form.questions ?? [])
+
+    for (const q of allQuestions) {
         if (q.type === 'section_header') continue
         if (!q.required) continue
         const val = answerMap.get(q.id)

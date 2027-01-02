@@ -4,6 +4,8 @@ import client from '@/lib/discord'
 import PERMISSIONS from '@/lib/permissions'
 import Db from '@/lib/mongo'
 import { createNotification } from '@/lib/notifications'
+import { sendDM } from '@/lib/discord/bot'
+import type { DiscordEmbed } from '@/lib/discord/bot'
 
 export const dynamic = 'force-dynamic'
 
@@ -15,8 +17,7 @@ interface Ctx { params: Promise<{ id: string }> }
 
 /**
  * POST /api/forms/[id]/send — send form to targeted members (J4 only).
- * Creates website notifications for all targeted members and, if Discord
- * channel is enabled, records a task for follow-up reminders.
+ * Creates website notifications and Discord DMs for all targeted members.
  */
 export async function POST(req: NextRequest, { params }: Ctx) {
     const { id } = await params
@@ -55,8 +56,22 @@ export async function POST(req: NextRequest, { params }: Ctx) {
 
     const actionUrl = `/forms/${id}`
     const senderName = me.guild?.nickname || me.globalName || me.username || 'J4 Administration'
+    const base = process.env.NEXT_PUBLIC_BASEURL ?? ''
+    const formUrl = `${base}${actionUrl}`
 
-    // Send website notifications to all targeted members
+    // Build Discord embed for DMs
+    const dmTitle = form.discordMessage?.title ?? `A new form has been sent to you: ${form.title}`
+    const dmBody = form.discordMessage?.body ?? 'Please complete the form at the link below.'
+    const embed: DiscordEmbed = {
+        title: dmTitle,
+        description: dmBody,
+        color: 0xdb001d,
+        fields: [{ name: '​', value: `[Complete Form](${formUrl})`, inline: false }],
+        footer: { text: 'ASOT Dashboard' },
+        timestamp: new Date().toISOString(),
+    }
+
+    // Send website notifications and Discord DMs to all targeted members
     let notified = 0
     for (const member of members) {
         if (!member.id) continue
@@ -68,6 +83,14 @@ export async function POST(req: NextRequest, { params }: Ctx) {
             actionUrl,
             relatedId: id,
         })
+
+        // Fire Discord DM — non-fatal if it fails for one user
+        try {
+            await sendDM(member.id, { embeds: [embed] }, 'form')
+        } catch {
+            // Swallow individual DM failures; website notification was already sent
+        }
+
         notified++
     }
 
