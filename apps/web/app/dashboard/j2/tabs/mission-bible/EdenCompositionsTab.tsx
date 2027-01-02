@@ -46,12 +46,15 @@ interface CompositionView {
     author: string
     thumbnailUrl: string
     description: string
+    tags?: string[]
     lastWorkshopSync?: string | null
     addedBy: string
     addedAt: string
     updatedAt: string
     updatedBy: string
 }
+
+type CompSortKey = 'alpha-asc' | 'alpha-desc' | 'date-added' | 'last-update'
 
 interface FormState {
     workshopUrl: string
@@ -80,7 +83,7 @@ function ImportModal({
     const [fetchingMeta, setFetchingMeta] = useState(false)
     const [fetchError, setFetchError] = useState<string | null>(null)
     const [preview, setPreview] = useState<{
-        name: string; thumbnailUrl: string; workshopUrl: string; workshopId: string; author: string
+        name: string; thumbnailUrl: string; workshopUrl: string; workshopId: string; author: string; tags: string[]
     } | null>(null)
     const [editedPreview, setEditedPreview] = useState<{
         name: string; thumbnailUrl: string; author: string; description: string
@@ -108,10 +111,10 @@ function ImportModal({
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ url: urlInput.trim() }),
             })
-            const data = await res.json()
+            const data = await res.json() as { name?: string; thumbnailUrl?: string; workshopUrl?: string; workshopId?: string; author?: string; tags?: string[]; error?: string }
             if (!res.ok) { setFetchError(data.error ?? 'Failed to fetch metadata.'); return }
-            setPreview(data)
-            setEditedPreview({ name: data.name, thumbnailUrl: data.thumbnailUrl, author: data.author, description: '' })
+            setPreview({ name: data.name ?? '', thumbnailUrl: data.thumbnailUrl ?? '', workshopUrl: data.workshopUrl ?? '', workshopId: data.workshopId ?? '', author: data.author ?? '', tags: data.tags ?? [] })
+            setEditedPreview({ name: data.name ?? '', thumbnailUrl: data.thumbnailUrl ?? '', author: data.author ?? '', description: '' })
         } catch {
             setFetchError('Network error.')
         } finally {
@@ -136,6 +139,7 @@ function ImportModal({
             author: editedPreview.author.trim(),
             thumbnailUrl: editedPreview.thumbnailUrl.trim(),
             description: editedPreview.description.trim(),
+            tags: preview.tags,
         }
         try {
             const res = await fetch('/api/j2/compositions', {
@@ -276,6 +280,16 @@ function ImportModal({
                                         <span style={sectionLabel}>Description</span>
                                         <textarea style={{ ...input, minHeight: 60, resize: 'vertical' }} value={editedPreview.description} onChange={e => setEditedPreview(p => ({ ...p, description: e.target.value }))} placeholder='What this composition is used for' />
                                     </label>
+                                    {preview.tags.length > 0 && (
+                                        <div style={{ gridColumn: '1 / -1', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                                            <span style={sectionLabel}>Steam Tags (stored automatically)</span>
+                                            <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                                                {preview.tags.map(t => (
+                                                    <span key={t} style={{ fontSize: '0.58rem', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', padding: '2px 7px', background: 'rgba(255,255,255,0.06)', border: '1px solid var(--line-2)', color: 'var(--txt-2)' }}>{t}</span>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    )}
                                 </div>
 
                                 {saveError && <p style={{ margin: 0, color: '#ff8a80', fontSize: '0.78rem' }}>{saveError}</p>}
@@ -333,6 +347,9 @@ export default function EdenCompositionsTab() {
     const [search, setSearch] = useState('')
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState<string | null>(null)
+
+    // Sort
+    const [sortKey, setSortKey] = useState<CompSortKey>('alpha-asc')
 
     // Import modal
     const [showImport, setShowImport] = useState(false)
@@ -449,6 +466,18 @@ export default function EdenCompositionsTab() {
     const fmtDate = (iso: string | null | undefined) =>
         iso ? new Date(iso).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'
 
+    const displayedCompositions = compositions.slice().sort((a, b) => {
+        if (sortKey === 'alpha-asc') return a.name.localeCompare(b.name)
+        if (sortKey === 'alpha-desc') return b.name.localeCompare(a.name)
+        if (sortKey === 'date-added') return new Date(b.addedAt).getTime() - new Date(a.addedAt).getTime()
+        if (sortKey === 'last-update') {
+            const at = a.lastWorkshopSync ? new Date(a.lastWorkshopSync).getTime() : 0
+            const bt = b.lastWorkshopSync ? new Date(b.lastWorkshopSync).getTime() : 0
+            return bt - at
+        }
+        return 0
+    })
+
     return (
         <div style={{ padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: 16 }}>
 
@@ -490,6 +519,17 @@ export default function EdenCompositionsTab() {
                             </div>
                         )}
 
+                        {(detailComp.tags ?? []).length > 0 && (
+                            <div>
+                                <span style={sectionLabel}>Steam Tags</span>
+                                <div style={{ marginTop: 5, display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                                    {(detailComp.tags ?? []).map(t => (
+                                        <span key={t} style={{ fontSize: '0.58rem', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', padding: '2px 7px', background: 'rgba(255,255,255,0.06)', border: '1px solid var(--line-2)', color: 'var(--txt-2)' }}>{t}</span>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+
                         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                             <div>
                                 <span style={sectionLabel}>Added</span>
@@ -525,6 +565,16 @@ export default function EdenCompositionsTab() {
                     value={search}
                     onChange={e => setSearch(e.target.value)}
                 />
+                <select
+                    value={sortKey}
+                    onChange={e => setSortKey(e.target.value as CompSortKey)}
+                    style={{ ...input, width: 'auto', padding: '4px 8px', fontSize: '0.72rem', cursor: 'pointer' }}
+                >
+                    <option value='alpha-asc'>Alphabetical A–Z</option>
+                    <option value='alpha-desc'>Alphabetical Z–A</option>
+                    <option value='date-added'>Date Added (newest first)</option>
+                    <option value='last-update'>Last Workshop Update (most recent first)</option>
+                </select>
                 <button type='button' style={btn(true)} onClick={() => setShowImport(true)}>+ Add Composition</button>
                 {isLead && (
                     <button type='button' style={btn()} onClick={() => void handleSyncNow()} disabled={syncing}>
@@ -590,7 +640,7 @@ export default function EdenCompositionsTab() {
 
             {/* Grid */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 12 }}>
-                {compositions.map(comp => {
+                {displayedCompositions.map(comp => {
                     const expanded = expandedId === comp._id
                     return (
                         <div
@@ -630,6 +680,16 @@ export default function EdenCompositionsTab() {
                                             <div>
                                                 <span style={sectionLabel}>Description</span>
                                                 <p style={{ margin: '4px 0 0', fontSize: '0.78rem', color: 'var(--txt-2)', lineHeight: 1.5 }}>{comp.description}</p>
+                                            </div>
+                                        )}
+                                        {(comp.tags ?? []).length > 0 && (
+                                            <div>
+                                                <span style={sectionLabel}>Steam Tags</span>
+                                                <div style={{ marginTop: 4, display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                                                    {(comp.tags ?? []).map(t => (
+                                                        <span key={t} style={{ fontSize: '0.58rem', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', padding: '2px 7px', background: 'rgba(255,255,255,0.06)', border: '1px solid var(--line-2)', color: 'var(--txt-2)' }}>{t}</span>
+                                                    ))}
+                                                </div>
                                             </div>
                                         )}
                                         <span style={{ fontSize: '0.68rem', color: 'var(--txt-3)' }}>Added {fmtDate(comp.addedAt)}</span>

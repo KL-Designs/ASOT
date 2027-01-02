@@ -19,6 +19,8 @@ declare global {
         /** Workshop preview image URL or user-supplied thumbnail URL. */
         thumbnailUrl: string
         description: string
+        /** Raw Steam Workshop tag strings returned from GetPublishedFileDetails. */
+        tags?: string[]
         /** When the composition metadata was last synced from the Steam API. */
         lastWorkshopSync?: Date
         addedBy: string

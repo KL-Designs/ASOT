@@ -24,6 +24,12 @@ async function access() {
     return { me }
 }
 
+const STEAM_MOD_CATEGORIES = new Set([
+    'animation', 'boat', 'campaign', 'character', 'editor extension', 'equipment',
+    'helicopter', 'mechanics', 'plane', 'sound', 'structure', 'terrain',
+    'tracked', 'weapon', 'wheeled',
+])
+
 interface SteamFileDetails {
     publishedfileid: string
     title: string
@@ -32,6 +38,7 @@ interface SteamFileDetails {
     file_url: string
     short_description: string
     result: number
+    tags?: { tag: string }[]
 }
 
 async function fetchSteamBatch(ids: string[]): Promise<SteamFileDetails[]> {
@@ -66,12 +73,16 @@ function extractWorkshopId(url: string): string | null {
 
 function mapItem(detail: SteamFileDetails) {
     const id = detail.publishedfileid
+    const rawTags = (detail.tags ?? []).map(t => t.tag)
+    const modTypes = rawTags.filter(t => STEAM_MOD_CATEGORIES.has(t.toLowerCase()))
     return {
         workshopId: id,
         name: detail.title || '',
         thumbnailUrl: detail.preview_url || '',
         workshopUrl: `https://steamcommunity.com/sharedfiles/filedetails/?id=${id}`,
         author: detail.creator || '',
+        modTypes,
+        tags: rawTags,
     }
 }
 

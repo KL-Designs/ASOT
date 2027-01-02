@@ -42,6 +42,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     if (Array.isArray(body.cons)) $set.cons = body.cons.map(String).filter(Boolean)
     if (typeof body.notes === 'string') $set.notes = body.notes.trim()
     if (Array.isArray(body.flags)) $set.flags = body.flags.map(String).filter(Boolean)
+    if (Array.isArray(body.modTypes)) $set.modTypes = body.modTypes.map(String).filter(Boolean)
     if ('lastUsed' in body) $set.lastUsed = body.lastUsed ? new Date(body.lastUsed) : null
 
     const result = await Db.j2Mods.findOneAndUpdate(

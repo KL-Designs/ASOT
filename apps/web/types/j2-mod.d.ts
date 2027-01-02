@@ -23,6 +23,8 @@ declare global {
         notes: string
         /** e.g. "Essential", "Optional", "Deprecated", "Untested" */
         flags: string[]
+        /** Steam Workshop category tags, e.g. "Weapon", "Terrain", "Equipment". */
+        modTypes?: string[]
         lastUsed: Date | null
         /** When the mod metadata was last synced from the Steam API. */
         lastWorkshopSync?: Date
