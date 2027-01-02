@@ -1340,7 +1340,7 @@ export default function MasterSheetTab() {
                         </div>
                         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
                             <button onClick={() => setLeaveModal(m => ({ ...m, open: false }))} style={{ padding: '7px 18px', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.12)', color: 'rgba(237,237,237,0.5)', cursor: 'pointer', fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.08em' }}>STAY</button>
-                            <button onClick={() => { setLeaveModal(m => ({ ...m, open: false })); clearAll(); router.push(leaveModal.href) }} style={{ padding: '7px 18px', background: 'rgba(219,0,29,0.12)', border: '1px solid rgba(219,0,29,0.45)', color: 'rgba(219,0,29,0.9)', cursor: 'pointer', fontSize: '0.72rem', fontWeight: 800, letterSpacing: '0.08em' }}>LEAVE & DISCARD</button>
+                            <button onClick={() => { setLeaveModal(m => ({ ...m, open: false })); clearAll(); router.push(leaveModal.href as Parameters<typeof router.push>[0]) }} style={{ padding: '7px 18px', background: 'rgba(219,0,29,0.12)', border: '1px solid rgba(219,0,29,0.45)', color: 'rgba(219,0,29,0.9)', cursor: 'pointer', fontSize: '0.72rem', fontWeight: 800, letterSpacing: '0.08em' }}>LEAVE & DISCARD</button>
                         </div>
                     </div>
                 </div>
