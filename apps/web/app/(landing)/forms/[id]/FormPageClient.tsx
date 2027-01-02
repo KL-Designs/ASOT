@@ -52,6 +52,30 @@ const questionCard: React.CSSProperties = {
     marginBottom: 12,
 }
 
+// ── Conditional logic evaluation ─────────────────────────────────────────
+
+function isQuestionVisible(
+    question: FormQuestion,
+    answers: Record<string, string | string[] | number>,
+): boolean {
+    const logic = question.conditionalLogic
+    if (!logic?.showIf) return true
+
+    const { questionId, operator, value } = logic.showIf
+    const answer = answers[questionId]
+
+    if (answer === undefined || answer === null) return false
+
+    const answerStr = Array.isArray(answer) ? answer.join(', ') : String(answer)
+
+    switch (operator) {
+        case 'equals':     return answerStr === value
+        case 'not_equals': return answerStr !== value
+        case 'contains':   return answerStr.toLowerCase().includes(value.toLowerCase())
+        default:           return true
+    }
+}
+
 // ── Scale button ──────────────────────────────────────────────────────────
 
 function ScaleButton({ value, selected, onClick }: { value: number; selected: boolean; onClick: () => void }) {
@@ -242,11 +266,17 @@ function QuestionInput({
 
 // ── Main client component ─────────────────────────────────────────────────
 
+interface PageData {
+    id: string
+    title?: string
+    questions: FormQuestion[]
+}
+
 interface Props {
     formId: string
     title: string
     description?: string
-    questions: FormQuestion[]
+    pages: PageData[]
     open: boolean
     allowAnonymous: boolean
     resultsPublic: boolean
@@ -259,14 +289,14 @@ export default function FormPageClient({
     formId,
     title,
     description,
-    questions,
+    pages,
     open,
     allowAnonymous,
     resultsPublic,
     alreadySubmitted,
     isLoggedIn,
-    respondentName,
 }: Props) {
+    const [currentPage, setCurrentPage] = useState(0)
     const [answers, setAnswers] = useState<Record<string, string | string[] | number>>({})
     const [anonymous, setAnonymous] = useState(false)
     const [anonymousName, setAnonymousName] = useState('')
@@ -275,24 +305,56 @@ export default function FormPageClient({
     const [submitted, setSubmitted] = useState(false)
     const [submitError, setSubmitError] = useState<string | null>(null)
 
+    const totalPages = pages.length
+    const page = pages[currentPage] ?? pages[0]
+    const isLastPage = currentPage === totalPages - 1
+
     function setAnswer(qid: string, val: string | string[] | number) {
         setAnswers(prev => ({ ...prev, [qid]: val }))
         setErrors(prev => { const n = new Set(prev); n.delete(qid); return n })
     }
 
-    async function handleSubmit(e: React.FormEvent) {
-        e.preventDefault()
+    function visibleQuestionsOnPage(): FormQuestion[] {
+        return (page?.questions ?? []).filter(q => isQuestionVisible(q, answers))
+    }
 
-        // Validate required fields
+    function validateCurrentPage(): boolean {
         const newErrors = new Set<string>()
-        for (const q of questions) {
+        for (const q of visibleQuestionsOnPage()) {
             if (q.type === 'section_header' || !q.required) continue
             const val = answers[q.id]
             if (val === undefined || val === null || val === '' || (Array.isArray(val) && val.length === 0)) {
                 newErrors.add(q.id)
             }
         }
-        if (newErrors.size > 0) { setErrors(newErrors); return }
+        if (newErrors.size > 0) { setErrors(newErrors); return false }
+        return true
+    }
+
+    function handleNext() {
+        if (!validateCurrentPage()) return
+        setErrors(new Set())
+        setCurrentPage(p => Math.min(p + 1, totalPages - 1))
+        window.scrollTo({ top: 0, behavior: 'smooth' })
+    }
+
+    function handleBack() {
+        setErrors(new Set())
+        setCurrentPage(p => Math.max(p - 1, 0))
+        window.scrollTo({ top: 0, behavior: 'smooth' })
+    }
+
+    async function handleSubmit(e: React.FormEvent) {
+        e.preventDefault()
+        if (!validateCurrentPage()) return
+
+        // Collect IDs of questions that were actually visible across ALL pages
+        const visibleQIds = new Set<string>()
+        for (const pg of pages) {
+            for (const q of pg.questions) {
+                if (isQuestionVisible(q, answers)) visibleQIds.add(q.id)
+            }
+        }
 
         setSubmitting(true)
         setSubmitError(null)
@@ -302,7 +364,9 @@ export default function FormPageClient({
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    answers: Object.entries(answers).map(([questionId, value]) => ({ questionId, value })),
+                    answers: Object.entries(answers)
+                        .filter(([questionId]) => visibleQIds.has(questionId))
+                        .map(([questionId, value]) => ({ questionId, value })),
                     anonymous: allowAnonymous ? anonymous : false,
                     anonymousName: anonymous ? anonymousName : undefined,
                 }),
@@ -376,6 +440,8 @@ export default function FormPageClient({
         )
     }
 
+    const visibleQuestions = visibleQuestionsOnPage()
+
     return (
         <div style={containerStyle}>
             {/* Form header */}
@@ -391,9 +457,28 @@ export default function FormPageClient({
                 )}
             </div>
 
+            {/* Page indicator */}
+            {totalPages > 1 && (
+                <div style={{
+                    display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                    marginBottom: 24,
+                    padding: '8px 12px',
+                    background: 'rgba(219,0,29,0.06)',
+                    border: '1px solid rgba(219,0,29,0.18)',
+                    borderRadius: 2,
+                }}>
+                    <span style={{ fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'rgba(237,237,237,0.5)' }}>
+                        {page.title ?? `Page ${currentPage + 1}`}
+                    </span>
+                    <span style={{ fontSize: '0.68rem', color: 'rgba(237,237,237,0.4)' }}>
+                        Page {currentPage + 1} of {totalPages}
+                    </span>
+                </div>
+            )}
+
             <form onSubmit={handleSubmit} noValidate>
-                {/* Questions */}
-                {questions.map(q => (
+                {/* Questions on current page */}
+                {visibleQuestions.map(q => (
                     <QuestionInput
                         key={q.id}
                         question={q}
@@ -403,8 +488,8 @@ export default function FormPageClient({
                     />
                 ))}
 
-                {/* Anonymous toggle */}
-                {allowAnonymous && isLoggedIn && (
+                {/* Anonymous toggle — only show on last page */}
+                {isLastPage && allowAnonymous && isLoggedIn && (
                     <div style={{
                         background: 'rgba(255,255,255,0.03)',
                         border: '1px solid rgba(255,255,255,0.08)',
@@ -445,25 +530,69 @@ export default function FormPageClient({
                     <div style={{ color: RED, fontSize: '0.78rem', marginBottom: 12 }}>{submitError}</div>
                 )}
 
-                {/* Submit */}
-                <button
-                    type='submit'
-                    disabled={submitting}
-                    style={{
-                        background: submitting ? 'rgba(219,0,29,0.15)' : 'rgba(219,0,29,0.25)',
-                        border: '1px solid rgba(219,0,29,0.4)',
-                        color: submitting ? 'rgba(237,237,237,0.4)' : '#ededed',
-                        padding: '10px 32px',
-                        cursor: submitting ? 'not-allowed' : 'pointer',
-                        fontSize: '0.78rem',
-                        fontWeight: 700,
-                        letterSpacing: '0.12em',
-                        textTransform: 'uppercase',
-                        borderRadius: 2,
-                    }}
-                >
-                    {submitting ? 'Submitting…' : 'Submit'}
-                </button>
+                {/* Navigation */}
+                <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                    {currentPage > 0 && (
+                        <button
+                            type='button'
+                            onClick={handleBack}
+                            style={{
+                                background: 'none',
+                                border: '1px solid rgba(237,237,237,0.18)',
+                                color: 'rgba(237,237,237,0.6)',
+                                padding: '10px 24px',
+                                cursor: 'pointer',
+                                fontSize: '0.78rem',
+                                fontWeight: 700,
+                                letterSpacing: '0.12em',
+                                textTransform: 'uppercase',
+                                borderRadius: 2,
+                            }}
+                        >
+                            ← Back
+                        </button>
+                    )}
+
+                    {!isLastPage ? (
+                        <button
+                            type='button'
+                            onClick={handleNext}
+                            style={{
+                                background: 'rgba(219,0,29,0.25)',
+                                border: '1px solid rgba(219,0,29,0.4)',
+                                color: '#ededed',
+                                padding: '10px 32px',
+                                cursor: 'pointer',
+                                fontSize: '0.78rem',
+                                fontWeight: 700,
+                                letterSpacing: '0.12em',
+                                textTransform: 'uppercase',
+                                borderRadius: 2,
+                            }}
+                        >
+                            Next →
+                        </button>
+                    ) : (
+                        <button
+                            type='submit'
+                            disabled={submitting}
+                            style={{
+                                background: submitting ? 'rgba(219,0,29,0.15)' : 'rgba(219,0,29,0.25)',
+                                border: '1px solid rgba(219,0,29,0.4)',
+                                color: submitting ? 'rgba(237,237,237,0.4)' : '#ededed',
+                                padding: '10px 32px',
+                                cursor: submitting ? 'not-allowed' : 'pointer',
+                                fontSize: '0.78rem',
+                                fontWeight: 700,
+                                letterSpacing: '0.12em',
+                                textTransform: 'uppercase',
+                                borderRadius: 2,
+                            }}
+                        >
+                            {submitting ? 'Submitting…' : 'Submit'}
+                        </button>
+                    )}
+                </div>
             </form>
         </div>
     )

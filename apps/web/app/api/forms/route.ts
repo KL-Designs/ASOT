@@ -47,7 +47,7 @@ export async function POST(req: NextRequest) {
     const doc: Omit<SiteForm, '_id'> = {
         title: body.title.trim(),
         description: body.description?.trim() || undefined,
-        questions: body.questions ?? [],
+        pages: body.pages ?? [{ id: 'page_1', questions: [] }],
         createdBy: me.id,
         createdAt: now,
         updatedAt: now,
@@ -58,6 +58,7 @@ export async function POST(req: NextRequest) {
         targetAudience: body.targetAudience ?? 'all_members',
         targetRoles: body.targetRoles ?? [],
         responseCount: 0,
+        discordMessage: body.discordMessage,
     }
 
     const result = await Db.forms.insertOne(doc as SiteForm)
