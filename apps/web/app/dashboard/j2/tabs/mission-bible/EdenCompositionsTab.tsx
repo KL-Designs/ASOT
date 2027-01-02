@@ -347,6 +347,15 @@ export default function EdenCompositionsTab() {
     // Expanded card
     const [expandedId, setExpandedId] = useState<string | null>(null)
 
+    // Detail modal (double-click)
+    const [detailComp, setDetailComp] = useState<CompositionView | null>(null)
+
+    // Confirm modal
+    const [confirmModal, setConfirmModal] = useState<{ open: boolean; message: string; onConfirm: () => void }>({ open: false, message: '', onConfirm: () => {} })
+    function showConfirm(message: string, onConfirm: () => void) {
+        setConfirmModal({ open: true, message, onConfirm })
+    }
+
     // Sync Now
     const [syncing, setSyncing] = useState(false)
     const [syncMsg, setSyncMsg] = useState<string | null>(null)
@@ -411,12 +420,14 @@ export default function EdenCompositionsTab() {
         setSubmitting(false)
     }
 
-    const handleDelete = async (id: string) => {
-        if (!window.confirm('Delete this composition? This cannot be undone.')) return
-        const res = await fetch(`/api/j2/compositions/${id}`, { method: 'DELETE' }).catch(() => null)
-        if (!res?.ok) { alert('Delete failed.'); return }
-        setExpandedId(null)
-        load(search || undefined)
+    const handleDelete = (id: string) => {
+        showConfirm('Delete this composition? This cannot be undone.', async () => {
+            const res = await fetch(`/api/j2/compositions/${id}`, { method: 'DELETE' }).catch(() => null)
+            if (!res?.ok) { alert('Delete failed.'); return }
+            setExpandedId(null)
+            setDetailComp(null)
+            load(search || undefined)
+        })
     }
 
     const handleSyncNow = async () => {
@@ -443,6 +454,72 @@ export default function EdenCompositionsTab() {
 
     return (
         <div style={{ padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: 16 }}>
+
+            {/* Confirm modal */}
+            {confirmModal.open && (
+                <div style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(0,0,0,0.8)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <div style={{ background: '#111', border: '1px solid var(--line-2)', borderTop: '2px solid rgba(219,0,29,0.5)', padding: '24px 28px', maxWidth: 440, width: '90%' }}>
+                        <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'rgba(237,237,237,0.9)', marginBottom: 16, lineHeight: 1.5 }}>{confirmModal.message}</div>
+                        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+                            <button onClick={() => setConfirmModal(m => ({ ...m, open: false }))} style={{ padding: '7px 18px', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.12)', color: 'rgba(237,237,237,0.5)', cursor: 'pointer', fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.08em' }}>CANCEL</button>
+                            <button onClick={() => { setConfirmModal(m => ({ ...m, open: false })); confirmModal.onConfirm() }} style={{ padding: '7px 18px', background: 'rgba(219,0,29,0.12)', border: '1px solid rgba(219,0,29,0.45)', color: 'rgba(219,0,29,0.9)', cursor: 'pointer', fontSize: '0.72rem', fontWeight: 800, letterSpacing: '0.08em' }}>DELETE</button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Detail modal (double-click) */}
+            {detailComp && (
+                <div style={{ position: 'fixed', inset: 0, zIndex: 9000, background: 'rgba(0,0,0,0.75)', display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={() => setDetailComp(null)}>
+                    <div style={{ background: 'var(--bg-2, #1a1a1a)', border: '1px solid var(--line-2)', padding: 28, width: '100%', maxWidth: 720, maxHeight: '90vh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 14 }} onClick={e => e.stopPropagation()}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
+                            <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start', flex: 1, minWidth: 0 }}>
+                                {detailComp.thumbnailUrl && (
+                                    // eslint-disable-next-line @next/next/no-img-element
+                                    <img src={detailComp.thumbnailUrl} alt={detailComp.name} style={{ width: 160, height: 90, objectFit: 'cover', border: '1px solid var(--line-2)', flexShrink: 0 }} />
+                                )}
+                                <div style={{ flex: 1, minWidth: 0 }}>
+                                    <div style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--foreground)', lineHeight: 1.3, marginBottom: 4 }}>{detailComp.name}</div>
+                                    <div style={{ fontSize: '0.78rem', color: 'var(--txt-3)' }}>By {detailComp.author}</div>
+                                </div>
+                            </div>
+                            <button onClick={() => setDetailComp(null)} style={{ background: 'none', border: 'none', color: 'rgba(237,237,237,0.4)', cursor: 'pointer', fontSize: '1.3rem', lineHeight: 1, padding: '0 4px', flexShrink: 0 }}>×</button>
+                        </div>
+
+                        {detailComp.description && (
+                            <div>
+                                <span style={sectionLabel}>Description</span>
+                                <p style={{ margin: '4px 0 0', fontSize: '0.85rem', color: 'var(--txt-2)', lineHeight: 1.6 }}>{detailComp.description}</p>
+                            </div>
+                        )}
+
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                            <div>
+                                <span style={sectionLabel}>Added</span>
+                                <p style={{ margin: '3px 0 0', fontSize: '0.82rem', color: 'var(--txt-2)' }}>{fmtDate(detailComp.addedAt)}</p>
+                            </div>
+                            <div>
+                                <span style={sectionLabel}>Last Workshop Update</span>
+                                <p style={{ margin: '3px 0 0', fontSize: '0.82rem', color: 'var(--txt-2)' }}>{detailComp.lastWorkshopSync ? fmtDate(detailComp.lastWorkshopSync) : 'Never'}</p>
+                            </div>
+                        </div>
+
+                        {detailComp.workshopUrl && (
+                            <a href={detailComp.workshopUrl} target='_blank' rel='noopener noreferrer' style={{ fontSize: '0.78rem', color: 'var(--txt-2)', textDecoration: 'underline' }}>
+                                Steam Workshop ↗
+                            </a>
+                        )}
+
+                        <div style={{ display: 'flex', gap: 8 }}>
+                            <button type='button' style={btn()} onClick={() => { openEdit(detailComp); setDetailComp(null) }}>Edit</button>
+                            {isLead && (
+                                <button type='button' style={btn(false, true)} onClick={() => handleDelete(detailComp._id)}>Delete</button>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            )}
+
             {/* Toolbar */}
             <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
                 <input
@@ -529,6 +606,7 @@ export default function EdenCompositionsTab() {
                                 transition: 'border-color 0.12s',
                             }}
                             onClick={() => setExpandedId(expanded ? null : comp._id)}
+                            onDoubleClick={e => { e.stopPropagation(); setDetailComp(comp) }}
                         >
                             {/* Thumbnail */}
                             {comp.thumbnailUrl && (
@@ -558,6 +636,9 @@ export default function EdenCompositionsTab() {
                                             </div>
                                         )}
                                         <span style={{ fontSize: '0.68rem', color: 'var(--txt-3)' }}>Added {fmtDate(comp.addedAt)}</span>
+                                        <span style={{ fontSize: '0.68rem', color: 'var(--txt-3)' }}>
+                                            Last Workshop Update: {comp.lastWorkshopSync ? fmtDate(comp.lastWorkshopSync) : 'Never'}
+                                        </span>
                                         {comp.workshopUrl && (
                                             <a
                                                 href={comp.workshopUrl}

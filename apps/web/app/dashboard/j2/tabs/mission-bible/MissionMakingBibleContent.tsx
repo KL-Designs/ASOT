@@ -62,6 +62,9 @@ export default function MissionMakingBibleContent() {
     const [publishing, setPublishing] = useState(false)
     const [error, setError] = useState<string | null>(null)
 
+    // Confirm modal (replaces window.confirm for unsaved-changes navigation)
+    const [confirmModal, setConfirmModal] = useState<{ open: boolean; onConfirm: () => void }>({ open: false, onConfirm: () => {} })
+
     const load = useCallback(() => {
         fetch('/api/j2/mission-bible')
             .then(r => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
@@ -126,8 +129,19 @@ export default function MissionMakingBibleContent() {
     }
 
     const go = (next: View) => {
-        if (view.kind === 'edit' && dirty && !window.confirm('You have unsaved changes to the draft. Leave without saving them?')) return
-        if (view.kind === 'edit' && dirty) { setDirty(false); draftHtml.current = data?.draft?.html ?? '' }
+        if (view.kind === 'edit' && dirty) {
+            setConfirmModal({
+                open: true,
+                onConfirm: () => {
+                    setDirty(false)
+                    draftHtml.current = data?.draft?.html ?? ''
+                    setComparison(null)
+                    setError(null)
+                    setView(next)
+                },
+            })
+            return
+        }
         setComparison(null)
         setError(null)
         setView(next)
@@ -140,6 +154,21 @@ export default function MissionMakingBibleContent() {
 
     return (
         <div style={{ display: 'flex', gap: 24, padding: '20px 24px', alignItems: 'flex-start', flexWrap: 'wrap' }}>
+
+            {/* Confirm modal — unsaved draft navigation */}
+            {confirmModal.open && (
+                <div style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(0,0,0,0.8)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <div style={{ background: '#111', border: '1px solid var(--line-2)', borderTop: '2px solid rgba(219,0,29,0.5)', padding: '24px 28px', maxWidth: 440, width: '90%' }}>
+                        <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'rgba(237,237,237,0.9)', marginBottom: 16, lineHeight: 1.5 }}>
+                            You have unsaved changes to the draft. Leave without saving them?
+                        </div>
+                        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+                            <button onClick={() => setConfirmModal(m => ({ ...m, open: false }))} style={{ padding: '7px 18px', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.12)', color: 'rgba(237,237,237,0.5)', cursor: 'pointer', fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.08em' }}>STAY</button>
+                            <button onClick={() => { setConfirmModal(m => ({ ...m, open: false })); confirmModal.onConfirm() }} style={{ padding: '7px 18px', background: 'rgba(219,0,29,0.12)', border: '1px solid rgba(219,0,29,0.45)', color: 'rgba(219,0,29,0.9)', cursor: 'pointer', fontSize: '0.72rem', fontWeight: 800, letterSpacing: '0.08em' }}>LEAVE</button>
+                        </div>
+                    </div>
+                </div>
+            )}
             <div style={{ flex: '1 1 620px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 14 }}>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                     <button type='button' style={btn(view.kind === 'read')} onClick={() => go({ kind: 'read' })}>Latest version</button>

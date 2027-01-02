@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useRef, useCallback } from 'react'
+import { useRouter } from 'next/navigation'
 import { MastersheetContext, useMastersheetCtx } from './mastersheet-context'
 import type { MastersheetSubTab, PendingChange, MastersheetContextValue } from './mastersheet-context'
 import BilletMastersheetTab from './BilletMastersheetTab'
@@ -1124,6 +1125,7 @@ function ReviewModal({
 type FullTab = MastersheetSubTab | 'recycle'
 
 export default function MasterSheetTab() {
+    const router = useRouter()
     const [activeTab, setActiveTab] = useState<FullTab>('billet')
     const [activeSub, setActiveSub] = useState<MastersheetSubTab>('billet')
     const [pendingChanges, setPendingChanges] = useState<Map<string, PendingChange>>(new Map())
@@ -1132,6 +1134,9 @@ export default function MasterSheetTab() {
     const [refreshKey, setRefreshKey] = useState(0)
     const [confirming, setConfirming] = useState(false)
     const [confirmError, setConfirmError] = useState<string | null>(null)
+
+    // In-page confirm modal for navigating away with pending changes
+    const [leaveModal, setLeaveModal] = useState<{ open: boolean; href: string }>({ open: false, href: '' })
 
     const upsertChange = useCallback((change: PendingChange) => {
         setPendingChanges(m => { const n = new Map(m); n.set(change.id, change); return n })
@@ -1172,10 +1177,10 @@ export default function MasterSheetTab() {
             if (!link || link.target === '_blank' || link.hasAttribute('download')) return
             const url = new URL(link.href, window.location.href)
             if (url.origin === window.location.origin && url.pathname === window.location.pathname) return
-            if (!window.confirm('You have mastersheet changes that have not been applied. Leave this page and discard them?')) {
-                e.preventDefault()
-                e.stopPropagation()
-            }
+            // Intercept the navigation and show our in-page confirm modal instead
+            e.preventDefault()
+            e.stopPropagation()
+            setLeaveModal({ open: true, href: url.pathname + url.search + url.hash })
         }
 
         window.addEventListener('beforeunload', onBeforeUnload)
@@ -1325,6 +1330,20 @@ export default function MasterSheetTab() {
                     error={confirmError}
                     onJump={handleJump}
                 />
+            )}
+
+            {leaveModal.open && (
+                <div style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(0,0,0,0.8)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <div style={{ background: '#111', border: '1px solid var(--line-2)', borderTop: '2px solid rgba(219,0,29,0.5)', padding: '24px 28px', maxWidth: 440, width: '90%' }}>
+                        <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'rgba(237,237,237,0.9)', marginBottom: 16, lineHeight: 1.5 }}>
+                            You have mastersheet changes that have not been applied. Leave this page and discard them?
+                        </div>
+                        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+                            <button onClick={() => setLeaveModal(m => ({ ...m, open: false }))} style={{ padding: '7px 18px', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.12)', color: 'rgba(237,237,237,0.5)', cursor: 'pointer', fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.08em' }}>STAY</button>
+                            <button onClick={() => { setLeaveModal(m => ({ ...m, open: false })); clearAll(); router.push(leaveModal.href) }} style={{ padding: '7px 18px', background: 'rgba(219,0,29,0.12)', border: '1px solid rgba(219,0,29,0.45)', color: 'rgba(219,0,29,0.9)', cursor: 'pointer', fontSize: '0.72rem', fontWeight: 800, letterSpacing: '0.08em' }}>LEAVE & DISCARD</button>
+                        </div>
+                    </div>
+                </div>
             )}
         </MastersheetContext.Provider>
     )
