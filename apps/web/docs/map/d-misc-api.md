@@ -424,10 +424,13 @@ Driver's license tracker (India Company specific feature, role-gated by raw Disc
 
 ---
 
-### maps (2 files)
+### maps (3 files)
 
 #### /api/maps/assets/[...path]
 - **GET** — serves static map tile/terrain assets from `./maps/<...path>` (png/jpg/gz/json); path-traversal guarded via `resolve()` + prefix check. Auth: public/no auth.
+
+#### /api/maps/sat-tile
+- **GET** `?world=<name>&col=<n>&row=<n>` — serves a downscaled (max 512×512 WebP) satellite tile for the operations map. Resizes on first request using `sharp`, caches beside the original as `sat/<col>/<row>.thumb.webp`, validates via ETag. Falls back to the original if resizing fails. Auth: public/no auth.
 
 #### /api/maps/worlds
 - **GET** — returns available map worlds (`lib/maps.ts` `getAvailableWorlds()`). Auth: public/no auth.

@@ -77,8 +77,12 @@ function drawGridCanvas(canvas: HTMLCanvasElement, size: { x: number; y: number 
 
     const isSat     = mode === 'sat'
     const lineColor = isSat ? '#ffffff' : '#444444'
-    const showMinor = zoom >= -2
-    const showMicro = zoom >= 1
+    // LOD thresholds — Leaflet Simple CRS zoom range is -6 … 4 for this map.
+    // zoom < -3  → sparse: major 10 km lines only (far out)
+    // zoom -3…0  → standard: 10 km + 1 km lines
+    // zoom >= 1  → dense: 10 km + 1 km + 100 m sub-grid (zoomed in close)
+    const showMinor = zoom >= -3   // 1 km grid lines
+    const showMicro = zoom >= 1    // 100 m sub-grid lines
 
     // ── Grid lines (extend across full canvas — visually infinite) ──────────────
     function drawTier(interval: number, skip: number, alpha: number, lw: number, dash: number[]) {
@@ -102,9 +106,12 @@ function drawGridCanvas(canvas: HTMLCanvasElement, size: { x: number; y: number 
         ctx.restore()
     }
 
+    // Sub-km lines are deliberately faint — detail only visible when close in.
+    // 1 km lines are at reduced alpha compared to the 10 km major lines so the
+    // major grid remains readable at all zoom levels.
     drawTier(10000, 0,     0.55, 1.4, [])
-    if (showMinor) drawTier(1000, 10000, 0.55, 0.9, [4, 6])
-    if (showMicro) drawTier(100,  1000,  0.42, 0.5, [2, 5])
+    if (showMinor) drawTier(1000, 10000, 0.35, 0.9, [4, 6])
+    if (showMicro) drawTier(100,  1000,  0.12, 0.5, [2, 5])
 
     // ── Map border ─────────────────────────────────────────────────────────────
     {
@@ -120,6 +127,8 @@ function drawGridCanvas(canvas: HTMLCanvasElement, size: { x: number; y: number 
     }
 
     // ── Edge labels (Arma 3 style grid coords, no background strip) ───────────
+    // Label density scales with zoom: only major (10 km) labels when sparse,
+    // 1 km labels at mid zoom, sub-km labels only when fully zoomed in.
     {
         const li  = showMicro ? 100 : showMinor ? 1000 : 10000
         const LH  = 7    // half-height offset from edge
@@ -675,8 +684,17 @@ export default function OperationMap({
             // `satFormat` is detected at world-list load time (lib/maps.ts)
             // and stored on the world object to prevent broken images when
             // tiles are stored as .png but the old hardcoded path used .jpg.
-            const { worldSize, satTiles: n, name, satFormat = 'png' } = w
+            //
+            // Tiles are served through /api/maps/sat-tile?world=…&col=…&row=…
+            // which resizes each tile to at most 512×512 px and caches the
+            // result on disk. This brings satellite load time in line with the
+            // map/terrain modes — those load GeoJSON vectors (small), while full-
+            // resolution satellite tiles can be multiple MB each. The originals
+            // are preserved; the thumbnails are generated on first request.
+            const { worldSize, satTiles: n, name } = w
             const tileM = worldSize / n
+            const satTileUrl = (col: number, row: number) =>
+                `/api/maps/sat-tile?world=${encodeURIComponent(name)}&col=${col}&row=${row}`
 
             let cached = satOverlaysCacheRef.current.get(name)
             if (!cached) {
@@ -685,10 +703,12 @@ export default function OperationMap({
                 // internally — if the response is already in the HTTP cache the image
                 // loads synchronously from memory rather than triggering a repaint
                 // stagger as each tile arrives from the network.
+                // The thumbnail endpoint is used here so the pre-warm primes the
+                // exact URLs the overlays will request.
                 const urls: string[] = []
                 for (let col = 0; col < n; col++) {
                     for (let row = 0; row < n; row++) {
-                        urls.push(`/map-assets/${name}/sat/${col}/${row}.${satFormat}`)
+                        urls.push(satTileUrl(col, row))
                     }
                 }
                 // Fire all tile fetches in parallel; ignore errors — the overlay
@@ -702,7 +722,7 @@ export default function OperationMap({
                         const southLat = worldSize - (row + 1) * tileM
                         const northLat = worldSize - row * tileM
                         const bounds: L.LatLngBoundsLiteral = [[southLat, col * tileM], [northLat, (col + 1) * tileM]]
-                        overlays.push(L.imageOverlay(`/map-assets/${name}/sat/${col}/${row}.${satFormat}`, bounds, { pane: 'mapContent' }))
+                        overlays.push(L.imageOverlay(satTileUrl(col, row), bounds, { pane: 'mapContent' }))
                     }
                 }
                 cached = overlays
