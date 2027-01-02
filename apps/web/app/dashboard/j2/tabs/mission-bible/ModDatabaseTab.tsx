@@ -24,6 +24,18 @@ const input: React.CSSProperties = {
     fontSize: '0.82rem', fontFamily: 'inherit', width: '100%', boxSizing: 'border-box',
 }
 
+const overlay: React.CSSProperties = {
+    position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)',
+    display: 'flex', alignItems: 'center', justifyContent: 'center',
+    zIndex: 1000,
+}
+
+const modal: React.CSSProperties = {
+    background: 'var(--bg-2, #1a1a1a)', border: '1px solid var(--line-2)',
+    padding: 24, width: '100%', maxWidth: 600, maxHeight: '90vh',
+    overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 14,
+}
+
 const FLAG_COLOURS: Record<string, string> = {
     Essential:   'rgba(76,175,80,0.25)',
     Optional:    'rgba(33,150,243,0.25)',
@@ -44,6 +56,8 @@ const ALL_FLAGS = ['Essential', 'Optional', 'Deprecated', 'Untested']
 interface ModView {
     _id: string
     workshopUrl: string
+    workshopId?: string
+    author?: string
     name: string
     thumbnailUrl: string
     pros: string[]
@@ -51,6 +65,7 @@ interface ModView {
     notes: string
     flags: string[]
     lastUsed: string | null
+    lastWorkshopSync?: string | null
     addedBy: string
     addedAt: string
     updatedAt: string
@@ -59,6 +74,8 @@ interface ModView {
 
 interface FormState {
     workshopUrl: string
+    workshopId: string
+    author: string
     name: string
     thumbnailUrl: string
     pros: string
@@ -69,9 +86,344 @@ interface FormState {
 }
 
 const EMPTY_FORM: FormState = {
-    workshopUrl: '', name: '', thumbnailUrl: '',
+    workshopUrl: '', workshopId: '', author: '', name: '', thumbnailUrl: '',
     pros: '', cons: '', notes: '',
     flags: [], lastUsed: '',
+}
+
+interface ImportPreviewItem {
+    workshopId: string
+    name: string
+    thumbnailUrl: string
+    workshopUrl: string
+    author: string
+    checked: boolean
+}
+
+// ── Import Modal ──────────────────────────────────────────────────────────────
+
+function ImportModal({
+    onClose,
+    onSaved,
+}: {
+    onClose: () => void
+    onSaved: () => void
+}) {
+    const [tab, setTab] = useState<'url' | 'html'>('url')
+
+    // URL tab state
+    const [urlInput, setUrlInput] = useState('')
+    const [fetchingMeta, setFetchingMeta] = useState(false)
+    const [fetchError, setFetchError] = useState<string | null>(null)
+    const [preview, setPreview] = useState<{
+        name: string; thumbnailUrl: string; workshopUrl: string; workshopId: string; author: string
+    } | null>(null)
+    const [editedPreview, setEditedPreview] = useState<{
+        name: string; thumbnailUrl: string; author: string
+    }>({ name: '', thumbnailUrl: '', author: '' })
+    const [saving, setSaving] = useState(false)
+    const [saveError, setSaveError] = useState<string | null>(null)
+
+    // HTML tab state
+    const [htmlInput, setHtmlInput] = useState('')
+    const [parsedItems, setParsedItems] = useState<ImportPreviewItem[]>([])
+    const [htmlFetching, setHtmlFetching] = useState(false)
+    const [htmlError, setHtmlError] = useState<string | null>(null)
+    const [importingSaving, setImportingSaving] = useState(false)
+    const [importSaveError, setImportSaveError] = useState<string | null>(null)
+
+    // ── URL tab handlers ──
+
+    const handleFetchMeta = async () => {
+        if (!urlInput.trim()) return
+        setFetchingMeta(true)
+        setFetchError(null)
+        setPreview(null)
+        try {
+            const res = await fetch('/api/j2/mods/fetch-metadata', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ url: urlInput.trim() }),
+            })
+            const data = await res.json()
+            if (!res.ok) { setFetchError(data.error ?? 'Failed to fetch metadata.'); return }
+            setPreview(data)
+            setEditedPreview({ name: data.name, thumbnailUrl: data.thumbnailUrl, author: data.author })
+        } catch {
+            setFetchError('Network error.')
+        } finally {
+            setFetchingMeta(false)
+        }
+    }
+
+    const handleUrlChange = (v: string) => {
+        setUrlInput(v)
+        setPreview(null)
+        setFetchError(null)
+    }
+
+    const handleSaveUrl = async () => {
+        if (!preview) return
+        setSaving(true)
+        setSaveError(null)
+        const payload = {
+            workshopUrl: preview.workshopUrl,
+            workshopId: preview.workshopId,
+            name: editedPreview.name.trim() || preview.name,
+            thumbnailUrl: editedPreview.thumbnailUrl.trim(),
+            author: editedPreview.author.trim(),
+            pros: [], cons: [], notes: '', flags: [], lastUsed: null,
+        }
+        try {
+            const res = await fetch('/api/j2/mods', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload),
+            })
+            const data = await res.json()
+            if (!res.ok) { setSaveError(data.error ?? 'Could not save.'); setSaving(false); return }
+            onSaved()
+            onClose()
+        } catch {
+            setSaveError('Network error.')
+            setSaving(false)
+        }
+    }
+
+    // ── HTML tab handlers ──
+
+    const parseIds = (html: string): string[] => {
+        const ids: string[] = []
+        const linkRe = /href="[^"]*[?&]id=(\d+)[^"]*"/g
+        let m: RegExpExecArray | null
+        while ((m = linkRe.exec(html)) !== null) {
+            if (!ids.includes(m[1])) ids.push(m[1])
+        }
+        return ids
+    }
+
+    const handleParseHtml = async () => {
+        const ids = parseIds(htmlInput)
+        if (ids.length === 0) {
+            setHtmlError('No Workshop item IDs found in the pasted HTML.')
+            setParsedItems([])
+            return
+        }
+        setHtmlFetching(true)
+        setHtmlError(null)
+        try {
+            const res = await fetch('/api/j2/mods/fetch-metadata', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ids }),
+            })
+            const data = await res.json()
+            if (!res.ok) { setHtmlError(data.error ?? 'Failed to fetch metadata.'); return }
+            const items: ImportPreviewItem[] = (data.items ?? []).map((item: Omit<ImportPreviewItem, 'checked'>) => ({
+                ...item,
+                checked: true,
+            }))
+            setParsedItems(items)
+            if (items.length === 0) setHtmlError('Steam returned no results for those IDs.')
+        } catch {
+            setHtmlError('Network error.')
+        } finally {
+            setHtmlFetching(false)
+        }
+    }
+
+    const toggleItem = (id: string) => {
+        setParsedItems(prev => prev.map(it => it.workshopId === id ? { ...it, checked: !it.checked } : it))
+    }
+
+    const handleImportSelected = async () => {
+        const selected = parsedItems.filter(it => it.checked)
+        if (selected.length === 0) return
+        setImportingSaving(true)
+        setImportSaveError(null)
+        let failed = 0
+        for (const item of selected) {
+            try {
+                const res = await fetch('/api/j2/mods', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        workshopUrl: item.workshopUrl,
+                        workshopId: item.workshopId,
+                        name: item.name,
+                        thumbnailUrl: item.thumbnailUrl,
+                        author: item.author,
+                        pros: [], cons: [], notes: '', flags: [], lastUsed: null,
+                    }),
+                })
+                if (!res.ok) failed++
+            } catch {
+                failed++
+            }
+        }
+        setImportingSaving(false)
+        if (failed > 0) {
+            setImportSaveError(`${failed} mod(s) failed to save.`)
+        } else {
+            onSaved()
+            onClose()
+        }
+    }
+
+    return (
+        <div style={overlay} onClick={onClose}>
+            <div style={modal} onClick={e => e.stopPropagation()}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ ...sectionLabel, fontSize: '0.65rem' }}>Add Mod</span>
+                    <button type='button' style={btn()} onClick={onClose}>Close</button>
+                </div>
+
+                {/* Tabs */}
+                <div style={{ display: 'flex', gap: 0, borderBottom: '1px solid var(--line-2)' }}>
+                    {(['url', 'html'] as const).map(t => (
+                        <button
+                            key={t}
+                            type='button'
+                            onClick={() => setTab(t)}
+                            style={{
+                                padding: '6px 14px', cursor: 'pointer', fontSize: '0.65rem',
+                                fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase',
+                                background: 'transparent', border: 'none',
+                                borderBottom: tab === t ? '2px solid var(--red)' : '2px solid transparent',
+                                color: tab === t ? 'var(--foreground)' : 'var(--txt-3)',
+                            }}
+                        >
+                            {t === 'url' ? 'Workshop URL' : 'HTML Mod List'}
+                        </button>
+                    ))}
+                </div>
+
+                {/* Tab: Workshop URL */}
+                {tab === 'url' && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                        <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                            <span style={sectionLabel}>Paste a Steam Workshop URL</span>
+                            <div style={{ display: 'flex', gap: 8 }}>
+                                <input
+                                    style={{ ...input, flex: 1 }}
+                                    value={urlInput}
+                                    onChange={e => handleUrlChange(e.target.value)}
+                                    onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void handleFetchMeta() } }}
+                                    placeholder='https://steamcommunity.com/sharedfiles/filedetails/?id=…'
+                                />
+                                <button type='button' style={btn(true)} onClick={() => void handleFetchMeta()} disabled={fetchingMeta || !urlInput.trim()}>
+                                    {fetchingMeta ? '…' : 'Fetch'}
+                                </button>
+                            </div>
+                        </label>
+
+                        {fetchError && <p style={{ margin: 0, color: '#ff8a80', fontSize: '0.78rem' }}>{fetchError}</p>}
+
+                        {preview && (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                                <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
+                                    {editedPreview.thumbnailUrl && (
+                                        // eslint-disable-next-line @next/next/no-img-element
+                                        <img
+                                            src={editedPreview.thumbnailUrl}
+                                            alt={editedPreview.name}
+                                            style={{ width: 100, height: 56, objectFit: 'cover', border: '1px solid var(--line-2)', flexShrink: 0 }}
+                                        />
+                                    )}
+                                    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                                        <span style={{ ...sectionLabel }}>Workshop item found</span>
+                                        <span style={{ fontSize: '0.78rem', color: 'var(--txt-2)' }}>{preview.workshopUrl}</span>
+                                    </div>
+                                </div>
+
+                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                                    <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                                        <span style={sectionLabel}>Name</span>
+                                        <input style={input} value={editedPreview.name} onChange={e => setEditedPreview(p => ({ ...p, name: e.target.value }))} />
+                                    </label>
+                                    <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                                        <span style={sectionLabel}>Author</span>
+                                        <input style={input} value={editedPreview.author} onChange={e => setEditedPreview(p => ({ ...p, author: e.target.value }))} />
+                                    </label>
+                                    <label style={{ display: 'flex', flexDirection: 'column', gap: 4, gridColumn: '1 / -1' }}>
+                                        <span style={sectionLabel}>Thumbnail URL</span>
+                                        <input style={input} value={editedPreview.thumbnailUrl} onChange={e => setEditedPreview(p => ({ ...p, thumbnailUrl: e.target.value }))} />
+                                    </label>
+                                </div>
+
+                                {saveError && <p style={{ margin: 0, color: '#ff8a80', fontSize: '0.78rem' }}>{saveError}</p>}
+                                <div style={{ display: 'flex', gap: 8 }}>
+                                    <button type='button' style={btn(true)} onClick={() => void handleSaveUrl()} disabled={saving}>
+                                        {saving ? 'Saving…' : 'Add Mod'}
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                )}
+
+                {/* Tab: HTML Mod List */}
+                {tab === 'html' && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                        <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                            <span style={sectionLabel}>Paste Workshop collection HTML</span>
+                            <textarea
+                                style={{ ...input, minHeight: 120, resize: 'vertical', fontSize: '0.72rem', fontFamily: 'monospace' }}
+                                value={htmlInput}
+                                onChange={e => { setHtmlInput(e.target.value); setParsedItems([]); setHtmlError(null) }}
+                                placeholder='Paste the page source of a Steam Workshop collection here…'
+                            />
+                        </label>
+                        <button type='button' style={btn(true)} onClick={() => void handleParseHtml()} disabled={htmlFetching || !htmlInput.trim()}>
+                            {htmlFetching ? 'Fetching metadata…' : 'Parse & Preview'}
+                        </button>
+
+                        {htmlError && <p style={{ margin: 0, color: '#ff8a80', fontSize: '0.78rem' }}>{htmlError}</p>}
+
+                        {parsedItems.length > 0 && (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                    <span style={sectionLabel}>{parsedItems.length} mod(s) detected — select to import</span>
+                                    <div style={{ display: 'flex', gap: 6 }}>
+                                        <button type='button' style={{ ...btn(), fontSize: '0.58rem' }} onClick={() => setParsedItems(p => p.map(it => ({ ...it, checked: true })))}>All</button>
+                                        <button type='button' style={{ ...btn(), fontSize: '0.58rem' }} onClick={() => setParsedItems(p => p.map(it => ({ ...it, checked: false })))}>None</button>
+                                    </div>
+                                </div>
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: 4, maxHeight: 260, overflowY: 'auto' }}>
+                                    {parsedItems.map(item => (
+                                        <label
+                                            key={item.workshopId}
+                                            style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', padding: '5px 8px', background: item.checked ? 'rgba(219,0,29,0.06)' : 'transparent', border: '1px solid var(--line-2)' }}
+                                        >
+                                            <input type='checkbox' checked={item.checked} onChange={() => toggleItem(item.workshopId)} />
+                                            {item.thumbnailUrl && (
+                                                // eslint-disable-next-line @next/next/no-img-element
+                                                <img src={item.thumbnailUrl} alt={item.name} style={{ width: 48, height: 27, objectFit: 'cover', flexShrink: 0 }} />
+                                            )}
+                                            <div style={{ flex: 1, minWidth: 0 }}>
+                                                <div style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--foreground)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{item.name}</div>
+                                                {item.author && <div style={{ fontSize: '0.68rem', color: 'var(--txt-3)' }}>by {item.author}</div>}
+                                            </div>
+                                        </label>
+                                    ))}
+                                </div>
+
+                                {importSaveError && <p style={{ margin: 0, color: '#ff8a80', fontSize: '0.78rem' }}>{importSaveError}</p>}
+                                <button
+                                    type='button'
+                                    style={btn(true)}
+                                    disabled={importingSaving || parsedItems.every(it => !it.checked)}
+                                    onClick={() => void handleImportSelected()}
+                                >
+                                    {importingSaving ? 'Importing…' : `Import Selected (${parsedItems.filter(it => it.checked).length})`}
+                                </button>
+                            </div>
+                        )}
+                    </div>
+                )}
+            </div>
+        </div>
+    )
 }
 
 // ── Main component ────────────────────────────────────────────────────────────
@@ -83,16 +435,22 @@ export default function ModDatabaseTab() {
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState<string | null>(null)
 
-    // Add / Edit form
+    // Import modal
+    const [showImport, setShowImport] = useState(false)
+
+    // Edit form
     const [showForm, setShowForm] = useState(false)
     const [editingId, setEditingId] = useState<string | null>(null)
     const [form, setForm] = useState<FormState>(EMPTY_FORM)
-    const [autoFilling, setAutoFilling] = useState(false)
     const [submitting, setSubmitting] = useState(false)
     const [formError, setFormError] = useState<string | null>(null)
 
     // Expanded card
     const [expandedId, setExpandedId] = useState<string | null>(null)
+
+    // Sync Now
+    const [syncing, setSyncing] = useState(false)
+    const [syncMsg, setSyncMsg] = useState<string | null>(null)
 
     const load = useCallback((q?: string) => {
         setLoading(true)
@@ -113,36 +471,12 @@ export default function ModDatabaseTab() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [search])
 
-    // Auto-fill name + thumbnail from Workshop URL
-    const handleWorkshopUrlBlur = async () => {
-        if (!form.workshopUrl.includes('steamcommunity.com')) return
-        if (form.name && form.thumbnailUrl) return // already filled
-        setAutoFilling(true)
-        try {
-            const res = await fetch('/api/j2/mods', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                // Send a probe: if no name given, server tries to fill it.
-                body: JSON.stringify({ workshopUrl: form.workshopUrl, name: form.name || undefined, thumbnailUrl: form.thumbnailUrl || undefined, _probe: true }),
-            })
-            // We do NOT actually want to create — just preview. Use a separate
-            // lightweight endpoint if desired. For now we skip auto-fill on the
-            // client to avoid double-creates, and let the server fill on submit.
-        } catch { /* ignore */ }
-        setAutoFilling(false)
-    }
-
-    const openAdd = () => {
-        setEditingId(null)
-        setForm(EMPTY_FORM)
-        setFormError(null)
-        setShowForm(true)
-    }
-
     const openEdit = (mod: ModView) => {
         setEditingId(mod._id)
         setForm({
             workshopUrl: mod.workshopUrl,
+            workshopId: mod.workshopId ?? '',
+            author: mod.author ?? '',
             name: mod.name,
             thumbnailUrl: mod.thumbnailUrl,
             pros: mod.pros.join('\n'),
@@ -166,10 +500,13 @@ export default function ModDatabaseTab() {
     }
 
     const handleSubmit = async () => {
+        if (!editingId) return
         setSubmitting(true)
         setFormError(null)
         const payload = {
             workshopUrl: form.workshopUrl.trim(),
+            workshopId: form.workshopId.trim(),
+            author: form.author.trim(),
             name: form.name.trim(),
             thumbnailUrl: form.thumbnailUrl.trim(),
             pros: form.pros.split('\n').map(s => s.trim()).filter(Boolean),
@@ -178,9 +515,7 @@ export default function ModDatabaseTab() {
             flags: form.flags,
             lastUsed: form.lastUsed || null,
         }
-        const url = editingId ? `/api/j2/mods/${editingId}` : '/api/j2/mods'
-        const method = editingId ? 'PATCH' : 'POST'
-        const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }).catch(() => null)
+        const res = await fetch(`/api/j2/mods/${editingId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }).catch(() => null)
         if (!res?.ok) {
             const info = await res?.json().catch(() => null)
             setFormError(info?.error ?? 'Could not save.')
@@ -200,7 +535,27 @@ export default function ModDatabaseTab() {
         load(search || undefined)
     }
 
-    const fmtDate = (iso: string | null) => iso ? new Date(iso).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'
+    const handleSyncNow = async () => {
+        setSyncing(true)
+        setSyncMsg(null)
+        try {
+            const res = await fetch('/api/cron/workshop-sync', {
+                method: 'POST',
+                headers: { authorization: `Bearer ${process.env.NEXT_PUBLIC_CRON_SECRET ?? ''}` },
+            })
+            const data = await res.json() as { updated?: number; error?: string }
+            if (!res.ok) { setSyncMsg(data.error ?? 'Sync failed.'); return }
+            setSyncMsg(`Synced — ${data.updated ?? 0} item(s) updated.`)
+            load(search || undefined)
+        } catch {
+            setSyncMsg('Network error.')
+        } finally {
+            setSyncing(false)
+        }
+    }
+
+    const fmtDate = (iso: string | null | undefined) =>
+        iso ? new Date(iso).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'
 
     return (
         <div style={{ padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -212,23 +567,41 @@ export default function ModDatabaseTab() {
                     value={search}
                     onChange={e => setSearch(e.target.value)}
                 />
-                <button type='button' style={btn(true)} onClick={openAdd}>+ Add Mod</button>
+                <button type='button' style={btn(true)} onClick={() => setShowImport(true)}>+ Add Mod</button>
+                {isLead && (
+                    <button type='button' style={btn()} onClick={() => void handleSyncNow()} disabled={syncing}>
+                        {syncing ? 'Syncing…' : 'Sync Now'}
+                    </button>
+                )}
+                {syncMsg && <span style={{ fontSize: '0.72rem', color: 'var(--txt-3)' }}>{syncMsg}</span>}
             </div>
 
-            {/* Form */}
-            {showForm && (
+            {/* Import Modal */}
+            {showImport && (
+                <ImportModal
+                    onClose={() => setShowImport(false)}
+                    onSaved={() => load(search || undefined)}
+                />
+            )}
+
+            {/* Edit Form */}
+            {showForm && editingId && (
                 <div style={{ border: '1px solid var(--line-2)', padding: 16, background: 'rgba(255,255,255,0.03)', display: 'flex', flexDirection: 'column', gap: 10 }}>
-                    <span style={{ ...sectionLabel, fontSize: '0.65rem' }}>{editingId ? 'Edit Mod' : 'Add Mod'}</span>
+                    <span style={{ ...sectionLabel, fontSize: '0.65rem' }}>Edit Mod</span>
                     {formError && <p style={{ margin: 0, color: '#ff8a80', fontSize: '0.78rem' }}>{formError}</p>}
 
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                         <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                             <span style={sectionLabel}>Workshop URL</span>
-                            <input style={input} value={form.workshopUrl} onChange={e => setForm(f => ({ ...f, workshopUrl: e.target.value }))} onBlur={handleWorkshopUrlBlur} placeholder='https://steamcommunity.com/sharedfiles/filedetails/?id=…' />
+                            <input style={input} value={form.workshopUrl} onChange={e => setForm(f => ({ ...f, workshopUrl: e.target.value }))} placeholder='https://steamcommunity.com/sharedfiles/filedetails/?id=…' />
                         </label>
                         <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                            <span style={sectionLabel}>Name {autoFilling && <span style={{ color: 'var(--txt-3)' }}>(auto-filling…)</span>}</span>
+                            <span style={sectionLabel}>Name</span>
                             <input style={input} value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder='Mod name' />
+                        </label>
+                        <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                            <span style={sectionLabel}>Author</span>
+                            <input style={input} value={form.author} onChange={e => setForm(f => ({ ...f, author: e.target.value }))} placeholder='Author / creator' />
                         </label>
                         <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                             <span style={sectionLabel}>Thumbnail URL</span>
@@ -269,8 +642,8 @@ export default function ModDatabaseTab() {
                     </div>
 
                     <div style={{ display: 'flex', gap: 8 }}>
-                        <button type='button' style={btn(true)} disabled={submitting} onClick={handleSubmit}>
-                            {submitting ? 'Saving…' : editingId ? 'Save Changes' : 'Add Mod'}
+                        <button type='button' style={btn(true)} disabled={submitting} onClick={() => void handleSubmit()}>
+                            {submitting ? 'Saving…' : 'Save Changes'}
                         </button>
                         <button type='button' style={btn()} onClick={closeForm}>Cancel</button>
                     </div>
@@ -310,6 +683,7 @@ export default function ModDatabaseTab() {
 
                             <div style={{ padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 6 }}>
                                 <span style={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--foreground)', lineHeight: 1.3 }}>{mod.name}</span>
+                                {mod.author && <span style={{ fontSize: '0.68rem', color: 'var(--txt-3)' }}>by {mod.author}</span>}
 
                                 {/* Flags */}
                                 {mod.flags.length > 0 && (
@@ -329,6 +703,12 @@ export default function ModDatabaseTab() {
                                 <span style={{ fontSize: '0.68rem', color: 'var(--txt-3)' }}>
                                     Last used: {fmtDate(mod.lastUsed)}
                                 </span>
+
+                                {mod.lastWorkshopSync && (
+                                    <span style={{ fontSize: '0.63rem', color: 'var(--txt-3)' }}>
+                                        Last synced: {fmtDate(mod.lastWorkshopSync)}
+                                    </span>
+                                )}
 
                                 {/* Expanded detail */}
                                 {expanded && (
@@ -369,7 +749,7 @@ export default function ModDatabaseTab() {
                                         <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
                                             <button type='button' style={btn()} onClick={() => openEdit(mod)}>Edit</button>
                                             {isLead && (
-                                                <button type='button' style={btn(false, true)} onClick={() => handleDelete(mod._id)}>Delete</button>
+                                                <button type='button' style={btn(false, true)} onClick={() => void handleDelete(mod._id)}>Delete</button>
                                             )}
                                         </div>
                                     </div>

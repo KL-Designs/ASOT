@@ -1229,10 +1229,11 @@ export default function EditorPage() {
                     width: 'clamp(280px, 30vw, 460px)',
                     transform: versionHistoryOpen ? 'translateX(0)' : 'translateX(100%)',
                     transition: 'transform 0.25s ease',
-                    zIndex: 51,
+                    zIndex: 200,
                     borderLeft: '1px solid rgba(255,255,255,0.09)',
                     display: 'flex',
                     flexDirection: 'column',
+                    overflow: 'hidden',
                 }}>
                     <VersionHistoryPanel
                         operationId={opID}

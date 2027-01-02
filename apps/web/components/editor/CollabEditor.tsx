@@ -158,6 +158,18 @@ export default function CollabEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [documentId, ydoc])
 
+    // Fetch the viewer's ORBAT callsign once — only needed in read-only mode.
+    const [viewerCallsign, setViewerCallsign] = useState<string | null>(null)
+    useEffect(() => {
+        if (!readOnly) return
+        fetch('/api/me/orbat')
+            .then(r => r.ok ? r.json() : null)
+            .then((entry: { section?: string } | null) => {
+                setViewerCallsign(entry?.section ?? null)
+            })
+            .catch(() => { /* non-fatal — highlights just won't show */ })
+    }, [readOnly])
+
     if (!ready) {
         // Token-only, full-bleed "connecting" state (visual-fixes FIX 5) —
         // fills CollabEditor's own root exactly the way the ready-state
@@ -215,6 +227,7 @@ export default function CollabEditor({
             synced={isSynced}
             allowedTypes={allowedTypes}
             hiddenTypes={hiddenTypes}
+            viewerCallsign={viewerCallsign}
         />
     )
 }
@@ -843,9 +856,10 @@ interface ActiveEditorProps {
     synced?: boolean
     allowedTypes?: string[]
     hiddenTypes?: string[]
+    viewerCallsign?: string | null
 }
 
-function ActiveEditor({ ydoc, provider, user, operationId, uploadUrl, defaultSectionTitle, initialContent, onSaveStatusChange, themeColor = '#db001d', readOnly = false, synced = false, allowedTypes, hiddenTypes }: ActiveEditorProps) {
+function ActiveEditor({ ydoc, provider, user, operationId, uploadUrl, defaultSectionTitle, initialContent, onSaveStatusChange, themeColor = '#db001d', readOnly = false, synced = false, allowedTypes, hiddenTypes, viewerCallsign }: ActiveEditorProps) {
     const [activePage, setActivePage] = useState<string>('main')
     const [activePageType, setActivePageType] = useState<string>('orders')
     const [activePageTitle, setActivePageTitle] = useState<string>('')
@@ -1163,6 +1177,8 @@ function ActiveEditor({ ydoc, provider, user, operationId, uploadUrl, defaultSec
                                                 setActiveEditor(prev => (prev === editor ? null : prev))
                                                 setActiveSectionId(prev => (prev === id ? null : prev))
                                             }}
+                                            pageType={activePageType}
+                                            viewerCallsign={viewerCallsign}
                                         />
                                     ))}
                                     {!readOnly && (
@@ -2526,6 +2542,10 @@ interface SectionEditorProps {
      * fixes spec §2). Read once in ActiveEditor off the same `pmeta` map
      * PageSidebar already uses, not a new field. */
     pageTitle?: string
+    /** Page type (e.g. 'staff_orders') — gates callsign highlighting. */
+    pageType?: string
+    /** Viewer's ORBAT callsign for highlighting their relevant phrases. */
+    viewerCallsign?: string | null
     provider: HocuspocusProvider
     user: PresenceUser
     uploadUrl: string
@@ -2557,7 +2577,7 @@ interface SectionEditorProps {
     onBlurEditor?: (editor: Editor, event: FocusEvent) => void
 }
 
-function SectionEditor({ ydoc, sectionId, pageId, pageTitle, provider, user, uploadUrl, onRemove, onMoveUp, onMoveDown, canMoveUp, canMoveDown, themeColor = '#db001d', readOnly = false, seedContent, isFirst = false, isLast = false, focused = false, onFocusEditor, onBlurEditor }: SectionEditorProps) {
+function SectionEditor({ ydoc, sectionId, pageId, pageTitle, pageType, viewerCallsign, provider, user, uploadUrl, onRemove, onMoveUp, onMoveDown, canMoveUp, canMoveDown, themeColor = '#db001d', readOnly = false, seedContent, isFirst = false, isLast = false, focused = false, onFocusEditor, onBlurEditor }: SectionEditorProps) {
     const isNonMain = pageId && pageId !== 'main'
     const metaKey = isNonMain ? `smeta-${pageId}-${sectionId}` : `smeta-${sectionId}`
     const contentKey = isNonMain ? `scontent-${pageId}-${sectionId}` : `scontent-${sectionId}`
@@ -2625,6 +2645,13 @@ function SectionEditor({ ydoc, sectionId, pageId, pageTitle, provider, user, upl
     const uploadingImageRef = useRef(false)
     const pasteUploadRef = useRef<(file: File) => void>(() => {})
     const heightDragRef = useRef({ startY: 0, startH: 0 })
+    // AI Summarise
+    const [summariseExpanded, setSummariseExpanded] = useState(false)
+    const [summarising, setSummarising] = useState(false)
+    const [summaryResult, setSummaryResult] = useState<string | null>(null)
+    const [summaryFormat, setSummaryFormat] = useState<'paragraphs' | 'dot_points' | null>(null)
+    // Callsign highlight — applied once per read-only staff_orders section
+    const highlightAppliedRef = useRef(false)
 
     useEffect(() => {
         const smeta = ydoc.getMap<string>(metaKey)
@@ -2749,6 +2776,86 @@ function SectionEditor({ ydoc, sectionId, pageId, pageTitle, provider, user, upl
         return () => dom.removeEventListener('click', preventLinkNav, true)
     }, [editor])
 
+    // ── Callsign highlight (read-only staff_orders pages only) ───────────────
+    // After the provider syncs, call the AI highlight API and wrap matched
+    // phrases in red <mark> elements. Fire-and-forget: slow or failed calls
+    // just leave the text unformatted.
+    useEffect(() => {
+        if (!readOnly) return
+        if (pageType !== 'staff_orders') return
+        if (!viewerCallsign) return
+        if (!editor) return
+        if (highlightAppliedRef.current) return
+
+        async function applyHighlights() {
+            if (highlightAppliedRef.current) return
+            const frag = ydoc.getXmlFragment(contentKey)
+            const parts: string[] = []
+            function walk(node: any) { // eslint-disable-line @typescript-eslint/no-explicit-any
+                if (node instanceof Y.XmlText) parts.push(node.toString())
+                else if (typeof node.toArray === 'function') (node.toArray() as any[]).forEach(walk)
+            }
+            walk(frag)
+            const content = parts.join(' ').replace(/\s+/g, ' ').trim()
+            if (!content) return
+            try {
+                const res = await fetch('/api/ai/highlight-callsign', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ content, callsign: viewerCallsign }),
+                })
+                if (!res.ok) return
+                const json = (await res.json()) as { relevantPhrases?: string[] }
+                const phrases = json.relevantPhrases
+                if (!phrases || phrases.length === 0) return
+                const editorDom = editor?.view.dom
+                if (!editorDom) return
+
+                function highlightTextNode(textNode: Text, phrase: string) {
+                    const text = textNode.nodeValue ?? ''
+                    const idx = text.indexOf(phrase)
+                    if (idx === -1) return
+                    const parent = textNode.parentNode
+                    if (!parent) return
+                    const mark = document.createElement('mark')
+                    mark.dataset.callsignHighlight = 'true'
+                    mark.style.cssText = 'background:transparent;color:#ef4444;font-weight:600;'
+                    mark.textContent = phrase
+                    const frag = document.createDocumentFragment()
+                    if (idx > 0) frag.appendChild(document.createTextNode(text.slice(0, idx)))
+                    frag.appendChild(mark)
+                    const after = text.slice(idx + phrase.length)
+                    if (after) frag.appendChild(document.createTextNode(after))
+                    parent.replaceChild(frag, textNode)
+                }
+
+                function walkAndHighlight(root: Node, phrase: string) {
+                    const iter = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+                    const nodes: Text[] = []
+                    let n: Node | null
+                    while ((n = iter.nextNode())) nodes.push(n as Text)
+                    for (const textNode of nodes) {
+                        if ((textNode.parentElement as HTMLElement | null)?.dataset?.callsignHighlight === 'true') continue
+                        highlightTextNode(textNode, phrase)
+                    }
+                }
+
+                highlightAppliedRef.current = true
+                for (const phrase of phrases) {
+                    if (phrase.trim()) walkAndHighlight(editorDom, phrase)
+                }
+            } catch {
+                // Non-fatal — highlights just don't appear
+            }
+        }
+
+        const onSynced = () => { void applyHighlights() }
+        provider.on('synced', onSynced)
+        void applyHighlights()
+        return () => { provider.off('synced', onSynced) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [readOnly, pageType, viewerCallsign, editor])
+
     function onHeightDragStart(e: React.MouseEvent) {
         e.preventDefault()
         heightDragRef.current = { startY: e.clientY, startH: sectionMinHeight }
@@ -2781,6 +2888,55 @@ function SectionEditor({ ydoc, sectionId, pageId, pageTitle, provider, user, upl
         }
     }
     pasteUploadRef.current = handleImageUpload
+
+    /** Extract plain text from a Y.XmlFragment by walking its children. */
+    function extractPlainText(frag: Y.XmlFragment): string {
+        const parts: string[] = []
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        function walk(node: any) {
+            if (node instanceof Y.XmlText) {
+                parts.push(node.toString())
+            } else if (typeof node.toArray === 'function') {
+                node.toArray().forEach((child: any) => walk(child))
+            }
+        }
+        walk(frag)
+        return parts.join(' ').replace(/\s+/g, ' ').trim()
+    }
+
+    async function handleSummarise(format: 'paragraphs' | 'dot_points') {
+        const frag = ydoc.getXmlFragment(contentKey)
+        const content = extractPlainText(frag)
+        if (!content) return
+        setSummarising(true)
+        setSummaryResult(null)
+        setSummaryFormat(format)
+        try {
+            const res = await fetch('/api/ai/summarise', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ content, format }),
+            })
+            const json = await res.json()
+            if (json.summary) {
+                setSummaryResult(json.summary)
+            } else {
+                setSummaryResult(json.error || 'Summarisation failed.')
+            }
+        } catch {
+            setSummaryResult('Error contacting AI service.')
+        } finally {
+            setSummarising(false)
+        }
+    }
+
+    function applySummary() {
+        if (!editor || !summaryResult) return
+        editor.commands.setContent(summaryResult)
+        setSummaryResult(null)
+        setSummariseExpanded(false)
+        setSummaryFormat(null)
+    }
 
     if (!editor) return null
 
@@ -2921,6 +3077,67 @@ function SectionEditor({ ydoc, sectionId, pageId, pageTitle, provider, user, upl
                     style={{ height: 8, cursor: 'ns-resize', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(255,255,255,0.015)', borderTop: '1px solid rgba(255,255,255,0.04)' }}
                     title='Drag to set minimum height'>
                     <div style={{ width: 28, height: 2, background: 'rgba(255,255,255,0.1)', borderRadius: 1 }} />
+                </div>
+            )}
+
+            {/* AI Summarise — only shown in edit mode when section has content */}
+            {!readOnly && !editor.isEmpty && (
+                <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    {!summariseExpanded ? (
+                        <button type='button'
+                            onClick={() => setSummariseExpanded(true)}
+                            style={{ alignSelf: 'flex-start', padding: '3px 10px', fontSize: '0.6rem', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', background: 'transparent', border: '1px solid var(--line-2)', color: 'var(--ink-3)', cursor: 'pointer', borderRadius: 'var(--r)', transition: 'color 0.12s, border-color 0.12s' }}
+                            onMouseEnter={e => { e.currentTarget.style.color = 'var(--ink)'; e.currentTarget.style.borderColor = 'var(--line)' }}
+                            onMouseLeave={e => { e.currentTarget.style.color = 'var(--ink-3)'; e.currentTarget.style.borderColor = 'var(--line-2)' }}
+                        >
+                            AI Summarise
+                        </button>
+                    ) : (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                            {!summarising && !summaryResult && (
+                                <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                                    <button type='button'
+                                        onClick={() => handleSummarise('paragraphs')}
+                                        style={{ padding: '3px 10px', fontSize: '0.6rem', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', background: 'rgba(var(--acc-rgb),0.08)', border: '1px solid rgba(var(--acc-rgb),0.3)', color: 'var(--acc)', cursor: 'pointer', borderRadius: 'var(--r)' }}
+                                    >Paragraphs</button>
+                                    <button type='button'
+                                        onClick={() => handleSummarise('dot_points')}
+                                        style={{ padding: '3px 10px', fontSize: '0.6rem', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', background: 'rgba(var(--acc-rgb),0.08)', border: '1px solid rgba(var(--acc-rgb),0.3)', color: 'var(--acc)', cursor: 'pointer', borderRadius: 'var(--r)' }}
+                                    >Dot Points</button>
+                                    <button type='button'
+                                        onClick={() => { setSummariseExpanded(false); setSummaryResult(null); setSummaryFormat(null) }}
+                                        style={{ padding: '3px 8px', fontSize: '0.6rem', fontWeight: 700, background: 'transparent', border: '1px solid var(--line-2)', color: 'var(--ink-3)', cursor: 'pointer', borderRadius: 'var(--r)' }}
+                                    >✕</button>
+                                </div>
+                            )}
+                            {summarising && (
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '4px 0' }}>
+                                    <span style={{ fontFamily: 'var(--mono)', fontSize: '0.6rem', color: 'var(--ink-3)', letterSpacing: '0.12em', textTransform: 'uppercase' }}>Summarising…</span>
+                                </div>
+                            )}
+                            {summaryResult && !summarising && (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                                    <div style={{ fontSize: '0.72rem', color: 'rgba(237,237,237,0.75)', background: 'var(--s1)', border: '1px solid var(--line)', borderRadius: 'var(--r)', padding: '10px 12px', lineHeight: 1.6, whiteSpace: 'pre-wrap', maxHeight: 200, overflowY: 'auto' }} className='thin-scroll'>
+                                        {summaryResult}
+                                    </div>
+                                    <div style={{ display: 'flex', gap: 6 }}>
+                                        <button type='button'
+                                            onClick={applySummary}
+                                            style={{ padding: '3px 10px', fontSize: '0.6rem', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', background: 'rgba(var(--acc-rgb),0.15)', border: '1px solid rgba(var(--acc-rgb),0.4)', color: 'var(--acc)', cursor: 'pointer', borderRadius: 'var(--r)' }}
+                                        >Replace Section</button>
+                                        <button type='button'
+                                            onClick={() => { setSummaryResult(null); setSummariseExpanded(false); setSummaryFormat(null) }}
+                                            style={{ padding: '3px 8px', fontSize: '0.6rem', fontWeight: 700, background: 'transparent', border: '1px solid var(--line-2)', color: 'var(--ink-3)', cursor: 'pointer', borderRadius: 'var(--r)' }}
+                                        >Dismiss</button>
+                                        <button type='button'
+                                            onClick={() => { setSummaryResult(null); setSummaryFormat(null) }}
+                                            style={{ padding: '3px 8px', fontSize: '0.6rem', fontWeight: 700, background: 'transparent', border: '1px solid var(--line-2)', color: 'var(--ink-3)', cursor: 'pointer', borderRadius: 'var(--r)' }}
+                                        >Try Again</button>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    )}
                 </div>
             )}
         </div>

@@ -43,7 +43,11 @@ export async function GET(_req: NextRequest, { params }: Ctx) {
     ])
     if (!form) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
-    const questions = form.questions.filter(q => q.type !== 'section_header')
+    // Normalise to flat question list — supports both pages and legacy questions
+    const allQuestions: FormQuestion[] = form.pages
+        ? form.pages.flatMap(p => p.questions)
+        : (form.questions ?? [])
+    const questions = allQuestions.filter(q => q.type !== 'section_header')
 
     // Build header row
     const headers = ['Submitted At', 'Respondent', 'Anonymous', ...questions.map(q => q.title)]

@@ -29,16 +29,30 @@ export async function GET(_req: NextRequest, { params }: Ctx) {
         return NextResponse.json({ error: 'This form is not currently open' }, { status: 403 })
     }
 
+    // Normalise to pages structure (backward compat: old docs have a flat `questions` array)
+    const rawPages: FormPage[] = form.pages ?? (
+        form.questions
+            ? [{ id: 'page_1', title: undefined, questions: form.questions }]
+            : [{ id: 'page_1', title: undefined, questions: [] }]
+    )
+
     // Strip resultsHidden from questions for non-J4 viewers (they still see the question, but
     // we signal it's hidden so the public results page knows not to show text answers)
-    const questions = isJ4
-        ? form.questions
-        : form.questions.map(q => ({ ...q, resultsHidden: undefined }))
+    const pages = isJ4
+        ? rawPages
+        : rawPages.map(p => ({
+            ...p,
+            questions: p.questions.map(q => ({ ...q, resultsHidden: undefined })),
+        }))
+
+    // Flatten for backward compat — callers that still expect `questions`
+    const questions = pages.flatMap(p => p.questions)
 
     return NextResponse.json({
         form: {
             ...form,
             _id: form._id.toString(),
+            pages,
             questions,
             createdAt: form.createdAt.toISOString(),
             updatedAt: form.updatedAt.toISOString(),
@@ -68,6 +82,7 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
     const $set: Record<string, unknown> = { updatedAt: new Date() }
     if (body.title !== undefined) $set.title = body.title.trim()
     if (body.description !== undefined) $set.description = body.description?.trim() || undefined
+    if (body.pages !== undefined) $set.pages = body.pages
     if (body.questions !== undefined) $set.questions = body.questions
     if (body.open !== undefined) {
         $set.open = body.open
@@ -78,6 +93,7 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
     if (body.reminders !== undefined) $set.reminders = body.reminders
     if (body.targetAudience !== undefined) $set.targetAudience = body.targetAudience
     if (body.targetRoles !== undefined) $set.targetRoles = body.targetRoles
+    if (body.discordMessage !== undefined) $set.discordMessage = body.discordMessage
 
     const result = await Db.forms.updateOne({ _id: oid }, { $set })
     if (result.matchedCount === 0) return NextResponse.json({ error: 'Not found' }, { status: 404 })

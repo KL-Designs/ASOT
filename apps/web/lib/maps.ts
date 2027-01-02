@@ -9,6 +9,19 @@ function countSatTiles(worldDir: string): number {
     return readdirSync(satDir, { withFileTypes: true }).filter(e => e.isDirectory()).length
 }
 
+/** Detect whether satellite tiles are stored as .png or .jpg.
+ * Checks the first tile in the first column directory. Defaults to 'png'. */
+function detectSatFormat(worldDir: string): 'png' | 'jpg' {
+    const satDir = join(worldDir, 'sat')
+    if (!existsSync(satDir)) return 'png'
+    const cols = readdirSync(satDir, { withFileTypes: true }).filter(e => e.isDirectory())
+    if (cols.length === 0) return 'png'
+    const col0 = join(satDir, cols[0].name)
+    const files = readdirSync(col0).filter(f => f.endsWith('.jpg') || f.endsWith('.png'))
+    if (files.length === 0) return 'png'
+    return files[0].endsWith('.jpg') ? 'jpg' : 'png'
+}
+
 export function getAvailableWorlds(): MapWorld[] {
     const mapsDir = join(process.cwd(), '..', '..', 'storage', 'maps')
     if (!existsSync(mapsDir)) return []
@@ -19,6 +32,7 @@ export function getAvailableWorlds(): MapWorld[] {
         const worldDir = join(mapsDir, entry.name)
         const satTiles = countSatTiles(worldDir)
         if (satTiles === 0) continue
+        const satFormat = detectSatFormat(worldDir)
 
         const hasGeoJSON    = existsSync(join(worldDir, 'geojson'))
         const hasTerrain    = existsSync(join(worldDir, 'terrain.png'))
@@ -42,7 +56,7 @@ export function getAvailableWorlds(): MapWorld[] {
                 }
             } catch {}
         }
-        worlds.push({ name: entry.name, displayName, worldSize, satTiles, hasGeoJSON, hasTerrain, hasCoastline, hasContours, hasPreview, colorOutside })
+        worlds.push({ name: entry.name, displayName, worldSize, satTiles, satFormat, hasGeoJSON, hasTerrain, hasCoastline, hasContours, hasPreview, colorOutside })
     }
     return worlds
 }

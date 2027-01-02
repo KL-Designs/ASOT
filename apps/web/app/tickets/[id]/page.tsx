@@ -98,6 +98,12 @@ export default function TicketDetailPage() {
     // Closed-ticket reopen modal
     const [reopenModal, setReopenModal]           = useState<{ open: boolean; onProceed: () => void }>({ open: false, onProceed: () => {} })
 
+    // Generic confirm modal (replaces window.confirm)
+    const [confirmModal, setConfirmModal] = useState<{ open: boolean; message: string; onConfirm: () => void }>({ open: false, message: '', onConfirm: () => {} })
+    function showConfirm(message: string, onConfirm: () => void) {
+        setConfirmModal({ open: true, message, onConfirm })
+    }
+
     // Tasks (dept leads / J4)
     const [tasks, setTasks]                       = useState<CommunityTicketTask[]>([])
     const [taskTitle, setTaskTitle]               = useState('')
@@ -286,24 +292,25 @@ export default function TicketDetailPage() {
         setSavingEdit(false)
     }
 
-    async function deleteComment(commentId: string) {
-        if (!confirm('Delete this comment?')) return
-        await fetch(`/api/tickets/${id}/comments/${commentId}`, { method: 'DELETE' })
-        setData(d => d ? {
-            ...d,
-            comments: d.comments.map(c => c._id === commentId ? { ...c, isDeleted: true } : c),
-            commentCount: d.commentCount - 1,
-        } : d)
-        // Remove from revealed set if present
-        setRevealedDeletedIds(s => { const n = new Set(s); n.delete(commentId); return n })
+    function deleteComment(commentId: string) {
+        showConfirm('Delete this comment?', async () => {
+            await fetch(`/api/tickets/${id}/comments/${commentId}`, { method: 'DELETE' })
+            setData(d => d ? {
+                ...d,
+                comments: d.comments.map(c => c._id === commentId ? { ...c, isDeleted: true } : c),
+                commentCount: d.commentCount - 1,
+            } : d)
+            setRevealedDeletedIds(s => { const n = new Set(s); n.delete(commentId); return n })
+        })
     }
 
-    async function handleDelete() {
-        if (!confirm('Delete this ticket? It will be hidden from members but J4 can still view it.')) return
-        setDeleting(true)
-        await fetch(`/api/tickets/${id}`, { method: 'DELETE' })
-        if (data?.isJ4) { setData(d => d ? { ...d, isDeleted: true } : d); setDeleting(false) }
-        else router.push('/tickets')
+    function handleDelete() {
+        showConfirm('Delete this ticket? It will be hidden from members but J4 can still view it.', async () => {
+            setDeleting(true)
+            await fetch(`/api/tickets/${id}`, { method: 'DELETE' })
+            if (data?.isJ4) { setData(d => d ? { ...d, isDeleted: true } : d); setDeleting(false) }
+            else router.push('/tickets')
+        })
     }
 
     async function handleRestore() {
@@ -460,6 +467,19 @@ export default function TicketDetailPage() {
                         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
                             <button onClick={() => setReopenModal(m => ({ ...m, open: false }))} style={{ padding: '7px 18px', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.12)', color: 'rgba(237,237,237,0.5)', cursor: 'pointer', fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.08em' }}>CANCEL</button>
                             <button onClick={() => { setReopenModal(m => ({ ...m, open: false })); doReopen().then(() => reopenModal.onProceed()) }} style={{ padding: '7px 18px', background: 'rgba(219,0,29,0.12)', border: '1px solid rgba(219,0,29,0.45)', color: 'rgba(219,0,29,0.9)', cursor: 'pointer', fontSize: '0.72rem', fontWeight: 800, letterSpacing: '0.08em' }}>REOPEN &amp; CONTINUE</button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Generic confirm modal (delete ticket / delete comment) */}
+            {confirmModal.open && (
+                <div style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(0,0,0,0.8)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <div style={{ background: '#111', border: '1px solid var(--line-2)', borderTop: '2px solid rgba(219,0,29,0.5)', padding: '24px 28px', maxWidth: 440, width: '90%' }}>
+                        <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'rgba(237,237,237,0.9)', marginBottom: 16, lineHeight: 1.5 }}>{confirmModal.message}</div>
+                        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+                            <button onClick={() => setConfirmModal(m => ({ ...m, open: false }))} style={{ padding: '7px 18px', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.12)', color: 'rgba(237,237,237,0.5)', cursor: 'pointer', fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.08em' }}>CANCEL</button>
+                            <button onClick={() => { setConfirmModal(m => ({ ...m, open: false })); confirmModal.onConfirm() }} style={{ padding: '7px 18px', background: 'rgba(219,0,29,0.12)', border: '1px solid rgba(219,0,29,0.45)', color: 'rgba(219,0,29,0.9)', cursor: 'pointer', fontSize: '0.72rem', fontWeight: 800, letterSpacing: '0.08em' }}>DELETE</button>
                         </div>
                     </div>
                 </div>

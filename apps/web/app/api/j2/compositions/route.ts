@@ -67,7 +67,7 @@ export async function POST(req: NextRequest) {
     if ('error' in who) return who.error
 
     const body = await req.json().catch(() => ({}))
-    const { workshopUrl, author, description } = body
+    const { workshopUrl, workshopId, author, description } = body
     let { name, thumbnailUrl } = body
 
     if (typeof name !== 'string' || !name.trim()) {
@@ -94,6 +94,7 @@ export async function POST(req: NextRequest) {
     const composition: J2Composition = {
         _id: new ObjectId(),
         workshopUrl: typeof workshopUrl === 'string' ? workshopUrl.trim() : '',
+        ...(typeof workshopId === 'string' && workshopId.trim() ? { workshopId: workshopId.trim() } : {}),
         name: name.trim(),
         author: author.trim(),
         thumbnailUrl: typeof thumbnailUrl === 'string' ? thumbnailUrl.trim() : '',

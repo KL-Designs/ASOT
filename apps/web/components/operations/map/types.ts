@@ -152,6 +152,9 @@ export interface MapWorld {
     displayName: string   // e.g. "Altis"
     worldSize: number     // metres, e.g. 30720
     satTiles: number      // number of sat tiles per side (e.g. 4 = 4×4 grid)
+    /** Extension for satellite tile files — 'png' or 'jpg'. Detected from
+     * disk at world-list load time; defaults to 'png'. */
+    satFormat?: 'png' | 'jpg'
     hasGeoJSON: boolean
     hasTerrain: boolean    // terrain.png generated from DEM
     hasCoastline: boolean  // coastline.png — binary land/ocean mask for map mode

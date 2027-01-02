@@ -419,6 +419,11 @@ function RecruitmentSettingsPanel() {
     const [visLoading,     setVisLoading]     = useState(true)
     const [visSaving,      setVisSaving]      = useState(false)
 
+    // Row 391: Enlist Mode toggle
+    const [enlistMode,     setEnlistMode]     = useState<'discord' | 'website'>('discord')
+    const [enlistLoading,  setEnlistLoading]  = useState(true)
+    const [enlistSaving,   setEnlistSaving]   = useState(false)
+
     const [info,           setInfo]           = useState<RecruitmentInfoContent>(DEFAULT_RECRUITMENT_INFO)
     const [loading,        setLoading]        = useState(true)
     const [savingContent,  setSavingContent]  = useState(false)
@@ -427,6 +432,25 @@ function RecruitmentSettingsPanel() {
     const [savedRoles,     setSavedRoles]     = useState(false)
     const [openStepId,     setOpenStepId]     = useState<string | null>(null)
     const [editingPosIdx,  setEditingPosIdx]  = useState<number | null>(null)
+
+    // Load enlist mode
+    useEffect(() => {
+        fetch('/api/admin/enlist-mode')
+            .then(r => r.json())
+            .then(d => { if (d.mode === 'discord' || d.mode === 'website') setEnlistMode(d.mode) })
+            .finally(() => setEnlistLoading(false))
+    }, [])
+
+    async function saveEnlistMode(next: 'discord' | 'website') {
+        setEnlistMode(next)
+        setEnlistSaving(true)
+        await fetch('/api/admin/enlist-mode', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ mode: next }),
+        })
+        setEnlistSaving(false)
+    }
 
     // Load visibility toggle
     useEffect(() => {
@@ -522,6 +546,49 @@ function RecruitmentSettingsPanel() {
 
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+
+            {/* ── Section 0: Enlist Mode (Row 391) ── */}
+            <div style={sectionHeading}>Enlist Mode</div>
+            {enlistLoading
+                ? <div style={{ display: 'flex', justifyContent: 'center', padding: 20 }}><CircularProgress size={22} style={{ color: 'rgba(219,0,29,0.5)' }} /></div>
+                : (
+                    <div style={{ padding: '18px 20px', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)' }}>
+                        <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'rgba(237,237,237,0.85)', marginBottom: 4 }}>Enlist Mode</div>
+                        <div style={{ fontSize: '0.72rem', color: 'rgba(237,237,237,0.4)', lineHeight: 1.6, marginBottom: 14 }}>
+                            Controls where the public &ldquo;Enlist&rdquo; button (hero, enlist band, navbar) sends applicants.
+                            Use <strong style={{ color: 'rgba(237,237,237,0.7)' }}>Discord</strong> when recruitment happens through the Discord server,
+                            or <strong style={{ color: 'rgba(237,237,237,0.7)' }}>Website</strong> when the website application process is active.
+                        </div>
+                        <div style={{ display: 'flex', gap: 10 }}>
+                            {(['discord', 'website'] as const).map(m => {
+                                const active = enlistMode === m
+                                const label = m === 'discord' ? 'Discord (direct link)' : 'Website (application process)'
+                                return (
+                                    <button
+                                        key={m}
+                                        disabled={enlistSaving}
+                                        onClick={() => saveEnlistMode(m)}
+                                        style={{
+                                            all: 'unset', cursor: enlistSaving ? 'not-allowed' : 'pointer',
+                                            padding: '8px 18px', fontSize: '0.72rem', fontWeight: 700,
+                                            letterSpacing: '0.06em',
+                                            background: active ? 'rgba(219,0,29,0.18)' : 'rgba(255,255,255,0.03)',
+                                            border: `1px solid ${active ? 'rgba(219,0,29,0.5)' : 'rgba(255,255,255,0.1)'}`,
+                                            color: active ? 'rgba(237,237,237,0.9)' : 'rgba(237,237,237,0.4)',
+                                            boxShadow: active ? 'inset 0 -2px 0 var(--red)' : 'none',
+                                            opacity: enlistSaving ? 0.6 : 1,
+                                        }}
+                                    >
+                                        {label}
+                                        {active && <span style={{ marginLeft: 8, fontSize: '0.6rem', fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--red)' }}>Active</span>}
+                                    </button>
+                                )
+                            })}
+                            {enlistSaving && <CircularProgress size={16} style={{ color: 'rgba(219,0,29,0.5)', alignSelf: 'center' }} />}
+                        </div>
+                    </div>
+                )
+            }
 
             {/* ── Section 1: Page Visibility ── */}
             <div style={sectionHeading}>Page Visibility</div>

@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 // ── Styles ────────────────────────────────────────────────────────────────────
 
@@ -24,15 +24,29 @@ const input: React.CSSProperties = {
     fontSize: '0.82rem', fontFamily: 'inherit', width: '100%', boxSizing: 'border-box',
 }
 
+const overlay: React.CSSProperties = {
+    position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)',
+    display: 'flex', alignItems: 'center', justifyContent: 'center',
+    zIndex: 1000,
+}
+
+const modal: React.CSSProperties = {
+    background: 'var(--bg-2, #1a1a1a)', border: '1px solid var(--line-2)',
+    padding: 24, width: '100%', maxWidth: 600, maxHeight: '90vh',
+    overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 14,
+}
+
 // ── Types ─────────────────────────────────────────────────────────────────────
 
 interface CompositionView {
     _id: string
     workshopUrl: string
+    workshopId?: string
     name: string
     author: string
     thumbnailUrl: string
     description: string
+    lastWorkshopSync?: string | null
     addedBy: string
     addedAt: string
     updatedAt: string
@@ -41,13 +55,275 @@ interface CompositionView {
 
 interface FormState {
     workshopUrl: string
+    workshopId: string
     name: string
     author: string
     thumbnailUrl: string
     description: string
 }
 
-const EMPTY_FORM: FormState = { workshopUrl: '', name: '', author: '', thumbnailUrl: '', description: '' }
+const EMPTY_FORM: FormState = { workshopUrl: '', workshopId: '', name: '', author: '', thumbnailUrl: '', description: '' }
+
+// ── Import Modal ──────────────────────────────────────────────────────────────
+
+function ImportModal({
+    onClose,
+    onSaved,
+}: {
+    onClose: () => void
+    onSaved: () => void
+}) {
+    const [tab, setTab] = useState<'url' | 'file'>('url')
+
+    // URL tab state
+    const [urlInput, setUrlInput] = useState('')
+    const [fetchingMeta, setFetchingMeta] = useState(false)
+    const [fetchError, setFetchError] = useState<string | null>(null)
+    const [preview, setPreview] = useState<{
+        name: string; thumbnailUrl: string; workshopUrl: string; workshopId: string; author: string
+    } | null>(null)
+    const [editedPreview, setEditedPreview] = useState<{
+        name: string; thumbnailUrl: string; author: string; description: string
+    }>({ name: '', thumbnailUrl: '', author: '', description: '' })
+    const [saving, setSaving] = useState(false)
+    const [saveError, setSaveError] = useState<string | null>(null)
+
+    // File tab state
+    const fileRef = useRef<HTMLInputElement>(null)
+    const [fileForm, setFileForm] = useState<{ name: string; author: string; description: string }>({ name: '', author: '', description: '' })
+    const [fileSaving, setFileSaving] = useState(false)
+    const [fileSaveError, setFileSaveError] = useState<string | null>(null)
+
+    // ── URL tab handlers ──
+
+    const handleFetchMeta = async () => {
+        if (!urlInput.trim()) return
+        setFetchingMeta(true)
+        setFetchError(null)
+        setPreview(null)
+        // Re-use the mods fetch-metadata endpoint — same Steam API, same shape
+        try {
+            const res = await fetch('/api/j2/mods/fetch-metadata', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ url: urlInput.trim() }),
+            })
+            const data = await res.json()
+            if (!res.ok) { setFetchError(data.error ?? 'Failed to fetch metadata.'); return }
+            setPreview(data)
+            setEditedPreview({ name: data.name, thumbnailUrl: data.thumbnailUrl, author: data.author, description: '' })
+        } catch {
+            setFetchError('Network error.')
+        } finally {
+            setFetchingMeta(false)
+        }
+    }
+
+    const handleUrlChange = (v: string) => {
+        setUrlInput(v)
+        setPreview(null)
+        setFetchError(null)
+    }
+
+    const handleSaveUrl = async () => {
+        if (!preview) return
+        setSaving(true)
+        setSaveError(null)
+        const payload = {
+            workshopUrl: preview.workshopUrl,
+            workshopId: preview.workshopId,
+            name: editedPreview.name.trim() || preview.name,
+            author: editedPreview.author.trim(),
+            thumbnailUrl: editedPreview.thumbnailUrl.trim(),
+            description: editedPreview.description.trim(),
+        }
+        try {
+            const res = await fetch('/api/j2/compositions', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload),
+            })
+            const data = await res.json()
+            if (!res.ok) { setSaveError(data.error ?? 'Could not save.'); setSaving(false); return }
+            onSaved()
+            onClose()
+        } catch {
+            setSaveError('Network error.')
+            setSaving(false)
+        }
+    }
+
+    // ── File tab handlers ──
+
+    const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0]
+        if (!file) return
+        // Derive a default composition name from the filename (strip extension)
+        const base = file.name.replace(/\.(sqf|zip|pbo)$/i, '').replace(/[_-]/g, ' ').trim()
+        setFileForm(f => ({ ...f, name: base }))
+    }
+
+    const handleSaveFile = async () => {
+        if (!fileForm.name.trim() || !fileForm.author.trim()) {
+            setFileSaveError('Name and Author are required.')
+            return
+        }
+        setFileSaving(true)
+        setFileSaveError(null)
+        const payload = {
+            name: fileForm.name.trim(),
+            author: fileForm.author.trim(),
+            description: fileForm.description.trim(),
+            workshopUrl: '',
+            thumbnailUrl: '',
+        }
+        try {
+            const res = await fetch('/api/j2/compositions', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload),
+            })
+            const data = await res.json()
+            if (!res.ok) { setFileSaveError(data.error ?? 'Could not save.'); setFileSaving(false); return }
+            onSaved()
+            onClose()
+        } catch {
+            setFileSaveError('Network error.')
+            setFileSaving(false)
+        }
+    }
+
+    return (
+        <div style={overlay} onClick={onClose}>
+            <div style={modal} onClick={e => e.stopPropagation()}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ ...sectionLabel, fontSize: '0.65rem' }}>Add Composition</span>
+                    <button type='button' style={btn()} onClick={onClose}>Close</button>
+                </div>
+
+                {/* Tabs */}
+                <div style={{ display: 'flex', gap: 0, borderBottom: '1px solid var(--line-2)' }}>
+                    {(['url', 'file'] as const).map(t => (
+                        <button
+                            key={t}
+                            type='button'
+                            onClick={() => setTab(t)}
+                            style={{
+                                padding: '6px 14px', cursor: 'pointer', fontSize: '0.65rem',
+                                fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase',
+                                background: 'transparent', border: 'none',
+                                borderBottom: tab === t ? '2px solid var(--red)' : '2px solid transparent',
+                                color: tab === t ? 'var(--foreground)' : 'var(--txt-3)',
+                            }}
+                        >
+                            {t === 'url' ? 'Workshop URL' : 'Upload File'}
+                        </button>
+                    ))}
+                </div>
+
+                {/* Tab: Workshop URL */}
+                {tab === 'url' && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                        <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                            <span style={sectionLabel}>Paste a Steam Workshop URL</span>
+                            <div style={{ display: 'flex', gap: 8 }}>
+                                <input
+                                    style={{ ...input, flex: 1 }}
+                                    value={urlInput}
+                                    onChange={e => handleUrlChange(e.target.value)}
+                                    onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void handleFetchMeta() } }}
+                                    placeholder='https://steamcommunity.com/sharedfiles/filedetails/?id=…'
+                                />
+                                <button type='button' style={btn(true)} onClick={() => void handleFetchMeta()} disabled={fetchingMeta || !urlInput.trim()}>
+                                    {fetchingMeta ? '…' : 'Fetch'}
+                                </button>
+                            </div>
+                        </label>
+
+                        {fetchError && <p style={{ margin: 0, color: '#ff8a80', fontSize: '0.78rem' }}>{fetchError}</p>}
+
+                        {preview && (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                                <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
+                                    {editedPreview.thumbnailUrl && (
+                                        // eslint-disable-next-line @next/next/no-img-element
+                                        <img
+                                            src={editedPreview.thumbnailUrl}
+                                            alt={editedPreview.name}
+                                            style={{ width: 100, height: 56, objectFit: 'cover', border: '1px solid var(--line-2)', flexShrink: 0 }}
+                                        />
+                                    )}
+                                    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                                        <span style={sectionLabel}>Workshop item found</span>
+                                        <span style={{ fontSize: '0.78rem', color: 'var(--txt-2)' }}>{preview.workshopUrl}</span>
+                                    </div>
+                                </div>
+
+                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                                    <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                                        <span style={sectionLabel}>Name</span>
+                                        <input style={input} value={editedPreview.name} onChange={e => setEditedPreview(p => ({ ...p, name: e.target.value }))} />
+                                    </label>
+                                    <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                                        <span style={sectionLabel}>Author</span>
+                                        <input style={input} value={editedPreview.author} onChange={e => setEditedPreview(p => ({ ...p, author: e.target.value }))} />
+                                    </label>
+                                    <label style={{ display: 'flex', flexDirection: 'column', gap: 4, gridColumn: '1 / -1' }}>
+                                        <span style={sectionLabel}>Thumbnail URL</span>
+                                        <input style={input} value={editedPreview.thumbnailUrl} onChange={e => setEditedPreview(p => ({ ...p, thumbnailUrl: e.target.value }))} />
+                                    </label>
+                                    <label style={{ display: 'flex', flexDirection: 'column', gap: 4, gridColumn: '1 / -1' }}>
+                                        <span style={sectionLabel}>Description</span>
+                                        <textarea style={{ ...input, minHeight: 60, resize: 'vertical' }} value={editedPreview.description} onChange={e => setEditedPreview(p => ({ ...p, description: e.target.value }))} placeholder='What this composition is used for' />
+                                    </label>
+                                </div>
+
+                                {saveError && <p style={{ margin: 0, color: '#ff8a80', fontSize: '0.78rem' }}>{saveError}</p>}
+                                <button type='button' style={btn(true)} onClick={() => void handleSaveUrl()} disabled={saving}>
+                                    {saving ? 'Saving…' : 'Add Composition'}
+                                </button>
+                            </div>
+                        )}
+                    </div>
+                )}
+
+                {/* Tab: Upload File */}
+                {tab === 'file' && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                        <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                            <span style={sectionLabel}>Composition file (.sqf or .zip)</span>
+                            <input
+                                ref={fileRef}
+                                type='file'
+                                accept='.sqf,.zip,.pbo'
+                                style={{ ...input, padding: '5px 10px' }}
+                                onChange={handleFileChange}
+                            />
+                        </label>
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                            <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                                <span style={sectionLabel}>Name</span>
+                                <input style={input} value={fileForm.name} onChange={e => setFileForm(f => ({ ...f, name: e.target.value }))} placeholder='Composition name' />
+                            </label>
+                            <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                                <span style={sectionLabel}>Author</span>
+                                <input style={input} value={fileForm.author} onChange={e => setFileForm(f => ({ ...f, author: e.target.value }))} placeholder='Author / creator' />
+                            </label>
+                            <label style={{ display: 'flex', flexDirection: 'column', gap: 4, gridColumn: '1 / -1' }}>
+                                <span style={sectionLabel}>Description</span>
+                                <textarea style={{ ...input, minHeight: 60, resize: 'vertical' }} value={fileForm.description} onChange={e => setFileForm(f => ({ ...f, description: e.target.value }))} placeholder='What this composition is used for' />
+                            </label>
+                        </div>
+                        {fileSaveError && <p style={{ margin: 0, color: '#ff8a80', fontSize: '0.78rem' }}>{fileSaveError}</p>}
+                        <button type='button' style={btn(true)} onClick={() => void handleSaveFile()} disabled={fileSaving}>
+                            {fileSaving ? 'Saving…' : 'Add Composition'}
+                        </button>
+                    </div>
+                )}
+            </div>
+        </div>
+    )
+}
 
 // ── Main component ────────────────────────────────────────────────────────────
 
@@ -58,7 +334,10 @@ export default function EdenCompositionsTab() {
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState<string | null>(null)
 
-    // Add / Edit form
+    // Import modal
+    const [showImport, setShowImport] = useState(false)
+
+    // Edit form
     const [showForm, setShowForm] = useState(false)
     const [editingId, setEditingId] = useState<string | null>(null)
     const [form, setForm] = useState<FormState>(EMPTY_FORM)
@@ -67,6 +346,10 @@ export default function EdenCompositionsTab() {
 
     // Expanded card
     const [expandedId, setExpandedId] = useState<string | null>(null)
+
+    // Sync Now
+    const [syncing, setSyncing] = useState(false)
+    const [syncMsg, setSyncMsg] = useState<string | null>(null)
 
     const load = useCallback((q?: string) => {
         setLoading(true)
@@ -87,17 +370,11 @@ export default function EdenCompositionsTab() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [search])
 
-    const openAdd = () => {
-        setEditingId(null)
-        setForm(EMPTY_FORM)
-        setFormError(null)
-        setShowForm(true)
-    }
-
     const openEdit = (comp: CompositionView) => {
         setEditingId(comp._id)
         setForm({
             workshopUrl: comp.workshopUrl,
+            workshopId: comp.workshopId ?? '',
             name: comp.name,
             author: comp.author,
             thumbnailUrl: comp.thumbnailUrl,
@@ -111,18 +388,18 @@ export default function EdenCompositionsTab() {
     const closeForm = () => { setShowForm(false); setEditingId(null); setForm(EMPTY_FORM); setFormError(null) }
 
     const handleSubmit = async () => {
+        if (!editingId) return
         setSubmitting(true)
         setFormError(null)
         const payload = {
             workshopUrl: form.workshopUrl.trim(),
+            workshopId: form.workshopId.trim(),
             name: form.name.trim(),
             author: form.author.trim(),
             thumbnailUrl: form.thumbnailUrl.trim(),
             description: form.description.trim(),
         }
-        const url = editingId ? `/api/j2/compositions/${editingId}` : '/api/j2/compositions'
-        const method = editingId ? 'PATCH' : 'POST'
-        const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }).catch(() => null)
+        const res = await fetch(`/api/j2/compositions/${editingId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }).catch(() => null)
         if (!res?.ok) {
             const info = await res?.json().catch(() => null)
             setFormError(info?.error ?? 'Could not save.')
@@ -142,7 +419,27 @@ export default function EdenCompositionsTab() {
         load(search || undefined)
     }
 
-    const fmtDate = (iso: string) => new Date(iso).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' })
+    const handleSyncNow = async () => {
+        setSyncing(true)
+        setSyncMsg(null)
+        try {
+            const res = await fetch('/api/cron/workshop-sync', {
+                method: 'POST',
+                headers: { authorization: `Bearer ${process.env.NEXT_PUBLIC_CRON_SECRET ?? ''}` },
+            })
+            const data = await res.json() as { updated?: number; error?: string }
+            if (!res.ok) { setSyncMsg(data.error ?? 'Sync failed.'); return }
+            setSyncMsg(`Synced — ${data.updated ?? 0} item(s) updated.`)
+            load(search || undefined)
+        } catch {
+            setSyncMsg('Network error.')
+        } finally {
+            setSyncing(false)
+        }
+    }
+
+    const fmtDate = (iso: string | null | undefined) =>
+        iso ? new Date(iso).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'
 
     return (
         <div style={{ padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -154,13 +451,27 @@ export default function EdenCompositionsTab() {
                     value={search}
                     onChange={e => setSearch(e.target.value)}
                 />
-                <button type='button' style={btn(true)} onClick={openAdd}>+ Add Composition</button>
+                <button type='button' style={btn(true)} onClick={() => setShowImport(true)}>+ Add Composition</button>
+                {isLead && (
+                    <button type='button' style={btn()} onClick={() => void handleSyncNow()} disabled={syncing}>
+                        {syncing ? 'Syncing…' : 'Sync Now'}
+                    </button>
+                )}
+                {syncMsg && <span style={{ fontSize: '0.72rem', color: 'var(--txt-3)' }}>{syncMsg}</span>}
             </div>
 
-            {/* Form */}
-            {showForm && (
+            {/* Import Modal */}
+            {showImport && (
+                <ImportModal
+                    onClose={() => setShowImport(false)}
+                    onSaved={() => load(search || undefined)}
+                />
+            )}
+
+            {/* Edit Form */}
+            {showForm && editingId && (
                 <div style={{ border: '1px solid var(--line-2)', padding: 16, background: 'rgba(255,255,255,0.03)', display: 'flex', flexDirection: 'column', gap: 10 }}>
-                    <span style={{ ...sectionLabel, fontSize: '0.65rem' }}>{editingId ? 'Edit Composition' : 'Add Composition'}</span>
+                    <span style={{ ...sectionLabel, fontSize: '0.65rem' }}>Edit Composition</span>
                     {formError && <p style={{ margin: 0, color: '#ff8a80', fontSize: '0.78rem' }}>{formError}</p>}
 
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
@@ -188,8 +499,8 @@ export default function EdenCompositionsTab() {
                     </label>
 
                     <div style={{ display: 'flex', gap: 8 }}>
-                        <button type='button' style={btn(true)} disabled={submitting} onClick={handleSubmit}>
-                            {submitting ? 'Saving…' : editingId ? 'Save Changes' : 'Add Composition'}
+                        <button type='button' style={btn(true)} disabled={submitting} onClick={() => void handleSubmit()}>
+                            {submitting ? 'Saving…' : 'Save Changes'}
                         </button>
                         <button type='button' style={btn()} onClick={closeForm}>Cancel</button>
                     </div>
@@ -231,6 +542,12 @@ export default function EdenCompositionsTab() {
                                 <span style={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--foreground)', lineHeight: 1.3 }}>{comp.name}</span>
                                 <span style={{ fontSize: '0.72rem', color: 'var(--txt-3)' }}>By {comp.author}</span>
 
+                                {comp.lastWorkshopSync && (
+                                    <span style={{ fontSize: '0.63rem', color: 'var(--txt-3)' }}>
+                                        Last synced: {fmtDate(comp.lastWorkshopSync)}
+                                    </span>
+                                )}
+
                                 {/* Expanded detail */}
                                 {expanded && (
                                     <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 8 }} onClick={e => e.stopPropagation()}>
@@ -255,7 +572,7 @@ export default function EdenCompositionsTab() {
                                         <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
                                             <button type='button' style={btn()} onClick={() => openEdit(comp)}>Edit</button>
                                             {isLead && (
-                                                <button type='button' style={btn(false, true)} onClick={() => handleDelete(comp._id)}>Delete</button>
+                                                <button type='button' style={btn(false, true)} onClick={() => void handleDelete(comp._id)}>Delete</button>
                                             )}
                                         </div>
                                     </div>

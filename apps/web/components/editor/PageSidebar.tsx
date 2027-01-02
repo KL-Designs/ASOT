@@ -15,27 +15,32 @@ interface PageEntry {
     parentId?: string
 }
 
-/** Each platoon's orders in that platoon's colour, as the ORBAT and MILPACs show it. */
-const STAFF_SECTION_PRESETS = [
-    { title: 'HQ Orders',   color: '#ef4444' },
-    { title: '1 PL Orders', color: '#f59e0b' },
-    { title: '2 PL Orders', color: '#2a9d74' },
-    { title: '3 PL Orders', color: '#3b8fd0' },
+/** Two-level callsign structure: platoon → callsigns in predefined order. */
+const PLATOON_CALLSIGNS = [
+    {
+        platoon: '1 PL Orders',
+        color: '#f59e0b',
+        callsigns: ['1-1 Alpha', '1-1 Bravo', '1-1 Charlie'],
+    },
+    {
+        platoon: '2 PL Orders',
+        color: '#2a9d74',
+        callsigns: ['1-2 Alpha', '1-2 Bravo', '1-2 Charlie'],
+    },
+    {
+        platoon: '3 PL Orders',
+        color: '#3b8fd0',
+        callsigns: ['1-3 Echo', '1-3 Golf', '1-3 Hotel', '1-3 Mike', '1-3 Victor'],
+    },
 ] as const
 
-/** Colour for each platoon prefix, used to tint callsign pages. */
-const PLATOON_COLORS: Record<string, string> = {
-    '1': '#f59e0b',
-    '2': '#2a9d74',
-    '3': '#3b8fd0',
-}
-
-/** Callsign options per platoon title. */
-const PLATOON_CALLSIGNS: Record<string, string[]> = {
-    '1 PL Orders': ['1-1 Alpha', '1-1 Bravo', '1-1 Charlie', '1-1 Delta'],
-    '2 PL Orders': ['2-1 Echo',  '2-1 Foxtrot', '2-1 Golf',  '2-1 Hotel'],
-    '3 PL Orders': ['3-1 India', '3-1 Juliet',  '3-1 Kilo',  '3-1 Lima'],
-}
+/** Each platoon's orders in that platoon's colour, as the ORBAT and MILPACs show it.
+ * HQ Orders is kept as a flat entry (no callsign sub-menu); the PLT entries come from
+ * PLATOON_CALLSIGNS and each show a callsign picker step. */
+const STAFF_SECTION_PRESETS = [
+    { title: 'HQ Orders', color: '#ef4444' },
+    ...PLATOON_CALLSIGNS.map(p => ({ title: p.platoon, color: p.color })),
+]
 
 /** Intelligence Report pages are indigo and AARs orange, the same in the type picker, the page list and the page nav. */
 const INTEL_REPORT_COLOR = '#6366f1'
@@ -270,6 +275,12 @@ export default function PageSidebar({ ydoc, activePage, onSelectPage, themeColor
             : type === 'separator' ? '──────────'
             : type === 'staff_orders' ? (title ?? 'Staff Orders')
             : 'New Page'
+
+        // Determine if this is a predefined callsign (not a PLT page and not custom)
+        const callsignEntry = type === 'staff_orders' && title
+            ? PLATOON_CALLSIGNS.find(p => (p.callsigns as readonly string[]).includes(title))
+            : undefined
+
         ydoc.transact(() => {
             const pageOrder = ydoc.getArray<string>('pageOrder')
             if (pageOrder.length === 0) {
@@ -285,26 +296,64 @@ export default function PageSidebar({ ydoc, activePage, onSelectPage, themeColor
                 sep.set('isMain', 'false')
                 sep.set('pageType', 'separator')
             }
-            pageOrder.push([id])
-            const pmeta = ydoc.getMap<string>('pmeta-' + id)
-            pmeta.set('title', defaultTitle)
-            pmeta.set('isMain', 'false')
-            pmeta.set('pageType', type)
-            if (type === 'intel_report') pmeta.set('pageColor', INTEL_REPORT_COLOR)
-            if (type === 'staff_orders') {
-                const preset = STAFF_SECTION_PRESETS.find(p => p.title === title)
-                if (preset) {
-                    pmeta.set('pageColor', preset.color)
-                } else if (title) {
-                    // Callsign page — derive colour from the platoon prefix (first char, e.g. '1' from '1-1 Alpha Orders')
-                    const platoonPrefix = title.charAt(0)
-                    const callsignColor = PLATOON_COLORS[platoonPrefix]
-                    if (callsignColor) pmeta.set('pageColor', callsignColor)
+
+            if (callsignEntry) {
+                // Auto-nest: find the parent PLT page, insert in predefined callsign order
+                const parentPage = pages.find(p => p.pageType === 'staff_orders' && p.title === callsignEntry.platoon)
+                if (parentPage) {
+                    const arr = pageOrder.toArray()
+                    const parentIdx = arr.indexOf(parentPage.id)
+                    // Find existing callsign siblings (staff_orders pages with parentId pointing to same PLT)
+                    const predefinedCallsigns = callsignEntry.callsigns as readonly string[]
+                    const newCallsignOrder = predefinedCallsigns.indexOf(title as string)
+                    // Find the insert position: after the parent and any siblings with lower order
+                    let insertIdx = parentIdx + 1
+                    for (let i = parentIdx + 1; i < arr.length; i++) {
+                        const siblingId = arr[i]
+                        const siblingMeta = ydoc.getMap<string>('pmeta-' + siblingId)
+                        if (siblingMeta.get('parentId') !== parentPage.id) break
+                        // It's a sibling — check if it should come before the new one
+                        const siblingTitle = siblingMeta.get('title') || ''
+                        const siblingOrder = predefinedCallsigns.indexOf(siblingTitle)
+                        if (siblingOrder === -1 || siblingOrder < newCallsignOrder) {
+                            insertIdx = i + 1
+                        } else {
+                            break
+                        }
+                    }
+                    pageOrder.insert(insertIdx, [id])
+                    const pmeta = ydoc.getMap<string>('pmeta-' + id)
+                    pmeta.set('title', defaultTitle)
+                    pmeta.set('isMain', 'false')
+                    pmeta.set('pageType', type)
+                    pmeta.set('pageColor', callsignEntry.color)
+                    pmeta.set('parentId', parentPage.id)
+                } else {
+                    // Parent PLT page not found — append normally
+                    pageOrder.push([id])
+                    const pmeta = ydoc.getMap<string>('pmeta-' + id)
+                    pmeta.set('title', defaultTitle)
+                    pmeta.set('isMain', 'false')
+                    pmeta.set('pageType', type)
+                    pmeta.set('pageColor', callsignEntry.color)
                 }
+            } else {
+                pageOrder.push([id])
+                const pmeta = ydoc.getMap<string>('pmeta-' + id)
+                pmeta.set('title', defaultTitle)
+                pmeta.set('isMain', 'false')
+                pmeta.set('pageType', type)
+                if (type === 'intel_report') pmeta.set('pageColor', INTEL_REPORT_COLOR)
+                if (type === 'staff_orders') {
+                    const preset = STAFF_SECTION_PRESETS.find(p => p.title === title)
+                    if (preset) {
+                        pmeta.set('pageColor', preset.color)
+                    }
+                }
+                if (type === 'doctrine') pmeta.set('pageColor', '#a855f7')
+                if (type === 'ocap') pmeta.set('pageColor', '#10b981')
+                if (type === 'aar') pmeta.set('pageColor', AAR_COLOR)
             }
-            if (type === 'doctrine') pmeta.set('pageColor', '#a855f7')
-            if (type === 'ocap') pmeta.set('pageColor', '#10b981')
-            if (type === 'aar') pmeta.set('pageColor', AAR_COLOR)
         })
         closeTypeModal()
         if (type !== 'separator') {
@@ -1027,6 +1076,29 @@ export default function PageSidebar({ ydoc, activePage, onSelectPage, themeColor
                             Select a source document, then choose which sections to copy into this page.
                         </div>
 
+                        {/* One-click shortcut: if this callsign page has a parent PLT page, show it prominently */}
+                        {(() => {
+                            const targetPage = pages.find(p => p.id === importTargetId)
+                            if (!targetPage?.parentId) return null
+                            const parentPage = pages.find(p => p.id === targetPage.parentId)
+                            if (!parentPage) return null
+                            return (
+                                <button type='button'
+                                    onClick={() => setImportSourceId(parentPage.id)}
+                                    style={{
+                                        padding: '10px 14px', textAlign: 'left', fontSize: '0.8rem', fontWeight: 700,
+                                        background: importSourceId === parentPage.id ? 'rgba(245,158,11,0.18)' : 'rgba(245,158,11,0.07)',
+                                        border: `1px solid ${importSourceId === parentPage.id ? 'rgba(245,158,11,0.7)' : 'rgba(245,158,11,0.3)'}`,
+                                        color: 'rgba(245,185,11,0.9)', cursor: 'pointer',
+                                        display: 'flex', alignItems: 'center', gap: 8,
+                                    }}
+                                >
+                                    <span style={{ fontSize: '0.65rem', opacity: 0.6 }}>▲ PARENT</span>
+                                    Import from {parentPage.title}
+                                </button>
+                            )
+                        })()}
+
                         {/* Source page selector */}
                         <select
                             value={importSourceId}
@@ -1187,7 +1259,7 @@ export default function PageSidebar({ ydoc, activePage, onSelectPage, themeColor
                             </div>
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                                 {STAFF_SECTION_PRESETS.map(({ title, color }) => {
-                                    const hasSubs = title in PLATOON_CALLSIGNS
+                                    const hasSubs = PLATOON_CALLSIGNS.some(p => p.platoon === title)
                                     return (
                                         <button key={title} type='button' onClick={() => {
                                             if (hasSubs) {
@@ -1222,9 +1294,9 @@ export default function PageSidebar({ ydoc, activePage, onSelectPage, themeColor
                         </>}
 
                         {typeModalStep === 'callsign' && (() => {
-                            const callsigns = PLATOON_CALLSIGNS[selectedPlatoon] ?? []
-                            const platoonPrefix = selectedPlatoon.charAt(0)
-                            const color = PLATOON_COLORS[platoonPrefix] ?? '#f59e0b'
+                            const platoonEntry = PLATOON_CALLSIGNS.find(p => p.platoon === selectedPlatoon)
+                            const callsigns = platoonEntry ? [...platoonEntry.callsigns] : []
+                            const color = platoonEntry?.color ?? '#f59e0b'
                             return <>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                                     <button type='button' onClick={() => setTypeModalStep('staff_section')}
@@ -1234,10 +1306,10 @@ export default function PageSidebar({ ydoc, activePage, onSelectPage, themeColor
                                 </div>
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                                     {callsigns.map(cs => (
-                                        <button key={cs} type='button' onClick={() => addPage('staff_orders', `${cs} Orders`)}
+                                        <button key={cs} type='button' onClick={() => addPage('staff_orders', cs)}
                                             style={{ padding: '10px 14px', textAlign: 'left', fontSize: '0.82rem', fontWeight: 700, background: `${color}10`, border: `1px solid ${color}40`, color, cursor: 'pointer' }}
                                         >
-                                            {cs} Orders
+                                            {cs}
                                         </button>
                                     ))}
                                 </div>

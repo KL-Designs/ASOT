@@ -37,12 +37,19 @@ export default async function FormPage({ params }: Props) {
         ? (me.guild?.nickname || me.globalName || me.username || undefined)
         : undefined
 
+    // Normalise to pages structure (backward compat: old docs have a flat `questions` array)
+    const pages: FormPage[] = form.pages ?? (
+        form.questions
+            ? [{ id: 'page_1', title: undefined, questions: form.questions }]
+            : [{ id: 'page_1', title: undefined, questions: [] }]
+    )
+
     return (
         <FormPageClient
             formId={id}
             title={form.title}
             description={form.description}
-            questions={form.questions}
+            pages={pages}
             open={form.open}
             allowAnonymous={form.allowAnonymous}
             resultsPublic={form.resultsPublic}
