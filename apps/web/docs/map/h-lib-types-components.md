@@ -1354,6 +1354,8 @@ the mobile sheet share one source of truth. Layout and interaction live in
 
 #### components/operations/map/OperationMap.tsx
 - Default export (large Leaflet-based map renderer, dynamically imported client-only). Renders the Arma-world GeoJSON layer stack (`GEO_LAYERS` — forest/mounts/runway/house/ruin/roads/powerline/location-labels, with `detail:true` layers gated behind `DETAIL_MIN_ZOOM`), a custom coordinate grid drawn to a canvas overlay (`drawGridCanvas`), sat/map/terrain mode switching, and renders/edits `MapAnnotation`s (including custom A3 icon + METIS marker rendering). Fetches gzipped GeoJSON via `fetchGzJson`. Not fully read line-by-line (very large file) — treat `types.ts` as the contract and skim this file directly for rendering internals if modifying map visuals.
+- **Satellite tiles** are fetched through `/api/maps/sat-tile?world=…&col=…&row=…` (max 512×512 WebP thumbnails, disk-cached) rather than the full-resolution originals. This brings satellite load time in line with map/terrain modes.
+- **Grid LOD** (`drawGridCanvas`): zoom < −3 → only 10 km major lines; zoom −3…0 → 10 km + 1 km lines; zoom ≥ 1 → 10 km + 1 km + 100 m sub-grid (very faint, alpha 0.12). Label density follows: only 10 km labels when sparse, 1 km labels at mid zoom, 100 m labels when zoomed in close.
 
 ### components/quiz/*.tsx
 
